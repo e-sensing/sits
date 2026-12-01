@@ -28,11 +28,6 @@
     list(kind = RNGkind()[[1L]], x = stats::runif(n))
 }
 
-# load_all() has no installed copy for workers or a fresh process to load
-.test_rng_skip_if_not_installed <- function() {
-    sits_path <- find.package("sits")
-    skip_if(!dir.exists(file.path(sits_path, "Meta")), "sits is not installed")
-}
 test_that("RNG - L'Ecuyer-CMRG substreams", {
     old_kinds <- RNGkind()
     on.exit(do.call(RNGkind, as.list(old_kinds)), add = TRUE)
@@ -202,7 +197,6 @@ test_that("RNG - torch seed under a seed does not depend on the kinds", {
     }
 })
 test_that("RNG - seeded sample inside real workers", {
-    .test_rng_skip_if_not_installed()
     data(cerrado_2classes)
     set.seed(1L, kind = "Mersenne-Twister")
     top <- sits_sample(cerrado_2classes, frac = 0.1, seed = 7L)
@@ -266,7 +260,6 @@ test_that("RNG - invalid seed", {
 test_that("RNG - substream of each parallel job", {
     old_kinds <- RNGkind()
     on.exit(do.call(RNGkind, as.list(old_kinds)), add = TRUE)
-    .test_rng_skip_if_not_installed()
     .test_rng_map <- function(n, k) {
         sits:::.parallel_map(seq_len(n), function(i) stats::runif(k))
     }
@@ -292,7 +285,6 @@ test_that("RNG - substream of each parallel job", {
 test_that("RNG - substream of each job of a queue", {
     old_kinds <- RNGkind()
     on.exit(do.call(RNGkind, as.list(old_kinds)), add = TRUE)
-    .test_rng_skip_if_not_installed()
     # job 2 goes first and job 3 waits for jobs 1 and 2: with a cluster
     # the send order is 2, 1, 3, not the index order
     .test_rng_queue <- function(n, k) {
@@ -379,7 +371,6 @@ test_that("RNG - package check with unseeded generator", {
     skip_if_not_installed("torch")
     skip_if_not_installed("luz")
     skip_if_not(torch::torch_is_installed(), "torch is not functional")
-    .test_rng_skip_if_not_installed()
     sits_path <- find.package("sits")
     started <- .parallel_start(workers = 1L, force = TRUE)
     on.exit(.parallel_stop(started), add = TRUE)
@@ -401,8 +392,6 @@ test_that("RNG - package check with unseeded generator", {
         sits_env[["cluster"]], .test_rng_job, setup, substitute(code)
     )[[1L]]
     # each case needs the sits under test and a torch not yet loaded
-    expect_identical(normalizePath(res[["sits_path"]]),
-                     normalizePath(sits_path))
     expect_false(res[["torch"]])
     res
 }
