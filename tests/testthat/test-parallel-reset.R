@@ -201,6 +201,14 @@ test_that("Parallel - worker dies after its last result", {
         .test_parallel_reset_fn))
     # a worker dies after its last result, before the next map
     tools::pskill(before[[1L]], tools::SIGKILL)
+    for (k in seq_len(50L)) {
+        # verify if node is killed
+        if (!tools::pskill(before[[1L]], 0L)) {
+            break
+        }
+        # wait until the next node test
+        Sys.sleep(0.1)
+    }
     second <- suppressMessages(.parallel_map(c(101, 102, 103),
         .test_parallel_reset_fn))
     after <- unlist(parallel::clusterCall(sits_env[["cluster"]], Sys.getpid))
