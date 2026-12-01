@@ -388,20 +388,28 @@
 #' the result; \code{.parallel_poll()} receives it, and \code{tag}
 #' identifies the job. The message has the format that a worker of the
 #' \code{parallel} package reads.
-#' @param node  Index of the worker in \code{cl}.
+#'
+#' The node must be idle. An idle worker sends nothing, so a socket with
+#' data to read means end-of-file: the worker died after its last result.
+#' Such a node is replaced before the job is written, since writing to a
+#' dead socket raises SIGPIPE, which R cannot recover from safely.
+#' @param node  Index of the worker in the sits cluster.
 #' @param fn    Function to be run by the worker.
 #' @param args  List of arguments of \code{fn}.
 #' @param tag   Value returned with the result, to identify the job.
-#' @param cl    Cluster of the worker.
 #' @return      No value, called for side effect.
-.parallel_submit <- function(node, fn, args, tag,
-                             cl = sits_env[["cluster"]]) {
-    worker <- cl[[node]]
+.parallel_submit <- function(node, fn, args, tag) {
     message <- list(
         type = "EXEC",
         data = list(fun = fn, args = args, return = TRUE, tag = tag),
         tag = NULL
     )
+    if (socketSelect(list(sits_env[["cluster"]][[node]][["con"]]),
+                     timeout = 0L)) {
+        .parallel_reset_node(node)
+    }
+    # read the node from sits_env: a dead node is replaced there
+    worker <- sits_env[["cluster"]][[node]]
     # a cluster made with useXDR = FALSE has nodes of class SOCK0node
     serialize(
         message, worker[["con"]], xdr = !inherits(worker, "SOCK0node")
@@ -444,10 +452,9 @@
         running <- integer(length(cl))
         # function to dispatch a job to a node
         submit <- function(node, job) {
-            # read the node from sits_env: a dead node is replaced there
             .parallel_submit(
                 node = node, fn = fn, args = c(list(x[[job]]), list(...)),
-                tag = job, cl = sits_env[["cluster"]]
+                tag = job
             )
             running[[node]] <<- job
         }
