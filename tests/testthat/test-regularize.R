@@ -715,3 +715,92 @@ test_that("Internal grid systems are not available in the regularization", {
         regexp = "*invalid grid_system parameter*"
     )
 })
+
+test_that("Regularize - neighbour tiles on one grid without gaps", {
+    # cells of each column (x) and row (y) of tiles, by exact arithmetic:
+    # floor(min / res) * res and ceiling(max / res) * res of the tile;
+    # neighbours overlap, so there is no seam
+    cases <- list(
+        list(overlap = 0L, res = 24,
+             x = c(199992, 200664, 200640, 201288, 201264, 201936),
+             y = c(8899368, 8900040, 8898720, 8899392, 8898096, 8898744)),
+        list(overlap = 0L, res = 37,
+             x = c(199985, 200651, 200614, 201317, 201280, 201946),
+             y = c(8899351, 8900017, 8898722, 8899388, 8898093, 8898759)),
+        list(overlap = 0L, res = 240,
+             x = c(199920, 200880, 200640, 201360, 201120, 202080),
+             y = c(8899200, 8900160, 8898720, 8899440, 8898000, 8898960)),
+        list(overlap = 2L, res = 37,
+             x = c(199985, 200651, 200614, 201280, 201243, 201909),
+             y = c(8899351, 8900017, 8898722, 8899425, 8898130, 8898796))
+    )
+    purrr::walk(cases, function(case) {
+        cube <- .helper_regularize_tiles(case[["overlap"]])
+        output_dir <- tempfile("reg_gdalcubes")
+        dir.create(output_dir)
+        on.exit(unlink(output_dir, recursive = TRUE), add = TRUE)
+        # the synthetic cube has no CLOUD band, which gives a warning
+        reg_cube <- suppressWarnings(sits_regularize(
+            cube = cube, period = "P1D", res = case[["res"]],
+            output_dir = output_dir, multicores = 1L, progress = FALSE
+        ))
+        expect_equal(nrow(reg_cube), 9L)
+        slider::slide(reg_cube, function(tile) {
+            rast <- .raster_open_rast(.tile_path(tile))
+            # tile X<col><row> has the x of its column, the y of its row
+            col <- as.integer(substr(.tile_name(tile), 2L, 2L))
+            row <- as.integer(substr(.tile_name(tile), 3L, 3L))
+            expect_equal(
+                .raster_bbox(rast),
+                c(xmin = case[["x"]][[2L * col + 1L]],
+                  ymin = case[["y"]][[2L * row + 1L]],
+                  xmax = case[["x"]][[2L * col + 2L]],
+                  ymax = case[["y"]][[2L * row + 2L]]),
+                info = paste(.tile_name(tile), "res", case[["res"]])
+            )
+        })
+    })
+    # a pixel of 700 m is wider than a tile of 640 m
+    cube <- .helper_regularize_tiles(overlap = 0L)
+    output_dir <- tempfile("reg_wide")
+    dir.create(output_dir)
+    on.exit(unlink(output_dir, recursive = TRUE), add = TRUE)
+    expect_error(suppressWarnings(sits_regularize(
+        cube = cube, period = "P1D", res = 700, output_dir = output_dir,
+        multicores = 1L, progress = FALSE
+    )))
+})
+
+test_that("Regularize - ROI on the grid of res", {
+    data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
+    cube <- sits_cube(
+        source = "BDC", collection = "MOD13Q1-6.1", data_dir = data_dir,
+        progress = FALSE
+    )
+    # a rectangle in the CRS of the tile, off the lattice of 500 m
+    roi <- .bbox_as_sf(list(
+        xmin = -6060123, xmax = -6040321, ymin = -1300456,
+        ymax = -1290789, crs = .cube_crs(cube)
+    ))
+    output_dir <- tempfile("reg_roi")
+    dir.create(output_dir)
+    on.exit(unlink(output_dir, recursive = TRUE), add = TRUE)
+    reg_cube <- suppressWarnings(sits_regularize(
+        cube = cube, period = "P2M", res = 500, roi = roi,
+        output_dir = output_dir, multicores = 1L, progress = FALSE
+    ))
+    rast <- .raster_open_rast(.fi(reg_cube)[["path"]][[1L]])
+    # floor(xmin / 500) * 500 and ceiling(xmax / 500) * 500 of the ROI
+    expect_equal(
+        .raster_bbox(rast),
+        c(xmin = -6060500, ymin = -1300500, xmax = -6040000, ymax = -1290500)
+    )
+    expect_equal(c(.raster_ncols(rast), .raster_nrows(rast)), c(41L, 20L))
+    # cells whose centre is outside the ROI have no value
+    values <- .raster_get_values(rast)[, 1L]
+    xy <- .raster_xy_from_cell(rast, seq_along(values))
+    outside <- xy[, 1L] < -6060123 | xy[, 1L] > -6040321 |
+        xy[, 2L] < -1300456 | xy[, 2L] > -1290789
+    expect_true(any(outside))
+    expect_true(all(is.na(values[outside])))
+})

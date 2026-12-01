@@ -82,30 +82,29 @@
     .check_that(nrow(tile) == 1)
 
 
-    # get bbox roi
-    if (!is.null(roi)) {
-        bbox_roi <- .bbox(roi, as_crs = .tile_crs(tile))
-    } else {
-        bbox_roi <- .tile_bbox(tile)
-    }
+    # the grid of the GDAL path, so both paths give the same cells
+    grid <- .reg_grid_bbox(
+        tile_bbox = .tile_bbox(tile), res = res, roi = roi
+    )
 
     # create a gdalcubes extent
     extent <- list(
-        left   = bbox_roi[["xmin"]],
-        right  = bbox_roi[["xmax"]],
-        bottom = bbox_roi[["ymin"]],
-        top    = bbox_roi[["ymax"]],
+        left   = grid[["xmin"]],
+        right  = grid[["xmax"]],
+        bottom = grid[["ymin"]],
+        top    = grid[["ymax"]],
         t0     = format(date, "%Y-%m-%d"),
         t1     = format(date, "%Y-%m-%d")
     )
 
-    # create a list of cube views
+    # nx and ny instead of dx and dy: gdalcubes then sets dx = width / nx
+    # and has no extra cell to centre on the extent
     gdalcubes::cube_view(
         extent = extent,
         srs = .cube_crs(tile),
         dt = period,
-        dx = res,
-        dy = res,
+        nx = grid[["ncols"]],
+        ny = grid[["nrows"]],
         aggregation = agg_method,
         resampling = resampling
     )
@@ -460,6 +459,9 @@
     .check_set_caller(".gc_regularize")
     # require gdalcubes package
     .check_require_packages("gdalcubes")
+    # a res wider than a tile fails here: an error in a worker is swallowed
+    # and the loop below would run again without end
+    .reg_check_res(cube = cube, res = res)
     # prepare temp_output_dir
     temp_output_dir <- file.path(output_dir, ".sits", "tmp")
     if (!dir.exists(temp_output_dir)) {
@@ -544,16 +546,9 @@
             tile <- dplyr::filter(cube, .data[["tile"]] == !!tile_name)
 
             # filter roi
-            tile_roi <- NULL
-
-            if (.has(roi)) {
-                tile_sf <- .cube_as_sf(tile)
-                tile_roi <- .intersection(tile_sf, roi)
-
-                # skip tile if there is no intersection with roi
-                if (nrow(tile_roi) == 0) {
-                    return(NULL)
-                }
+            if (.has(roi) &&
+                nrow(.intersection(.cube_as_sf(tile), roi)) == 0) {
+                return(NULL)
             }
 
             # post-condition
@@ -564,10 +559,12 @@
             # create an image collection
             .gc_create_database_stac(cube = tile, path_db = path_db)
             # create a gdalcubes::cube_view
+            # the grid takes the ROI in the CRS of the tile, as the GDAL
+            # path does
             cube_view <- .gc_create_cube_view(
                 tile = tile,
                 period = period,
-                roi = tile_roi,
+                roi = roi,
                 res = res,
                 date = date,
                 agg_method = "first",
@@ -697,12 +694,15 @@
     }
     # Crop files
     if (!is.null(processed_cube)) {
+        # -tap keeps the cells of the grid; -crop_to_cutline alone keeps
+        # only the cells wholly inside the ROI
         .crop(
             cube = processed_cube,
             roi = roi,
             multicores = multicores,
             output_dir = output_dir,
-            progress = progress
+            progress = progress,
+            gdal_params = list("-tap" = TRUE, "-tr" = list(res, res))
         )
         local_cube <- .local_raster_cube(
             source = .cube_source(cube),
