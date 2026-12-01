@@ -354,6 +354,7 @@
 .raster_write_block: "unable to write block to outout file"
 .raster_write_rast_terra: "unable to write raster object"
 .raster_write_block_mismatch: "number of output files does not match number of layers"
+.reg_check_res: "res is larger than a tile - choose a res smaller than the width and height of every tile"
 .recl_labels_expr_fn: "reclassification rules should be named"
 .recl_fn_cube_mask: "cube and mask values have different sizes"
 .recl_label_as_int: "invalid label(s) %s"

@@ -138,6 +138,11 @@ remove deprecated functions. The highlights below are grouped by theme.
 * Fix `sits_cube()` for BDC: the personal token comes from `BDC_ACCESS_KEY`;
   without it, a message is shown until 2027-01-04 and an error from that date
 * Fix the recovery of a dead parallel worker, so that its job runs again on a new worker with the same setup
+* Fix the grid of `sits_regularize()`: gdalcubes centred its pixels and
+  `gdalwarp` started at the tile corner, so cubes of the two paths could not
+  be merged and neighbour tiles could leave a gap; both paths now take the
+  cells of one grid of multiples of `res` that hold the tile or ROI, and a
+  `res` larger than a tile is an error
 * Reduce the size of trained models, which no longer grows with the number of training samples
 * Fix the extent of the files that `sits_classify()` and `sits_encode()` write on a GPU
 * Fix `sits_model_export()` for LightGBM models

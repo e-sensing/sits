@@ -10,6 +10,8 @@
 #'
 #' @return a data cube with assets of the same period (file ID)
 .reg_cube <- function(cube, timeline, res, roi, period, output_dir, progress) {
+    # a res wider than a tile fails here, before any worker starts
+    .reg_check_res(cube = cube, res = res)
     # Save input cube class
     cube_class <- class(cube)
     # Get timeline for the cube
@@ -119,6 +121,66 @@
     })
 }
 
+#' @title Grid of a regularized tile
+#' @name .reg_grid_bbox
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
+#' @noRd
+#' @description The grid has cells of \code{res} on one lattice per CRS, of
+#'   multiples of \code{res} counted from 0. It takes the cells that hold the
+#'   tile, or the part of the ROI inside the tile, so neighbour tiles share
+#'   cells and leave no gap. Both regularize paths (GDAL and gdalcubes) use it.
+#' @param  tile_bbox Bbox of the tile, with \code{crs}
+#' @param  res       Resolution of the regularized cube
+#' @param  roi       ROI of the regularized cube (optional)
+#' @return A list with \code{xmin}, \code{xmax}, \code{ymin}, \code{ymax},
+#'   \code{crs}, \code{ncols} and \code{nrows}
+.reg_grid_bbox <- function(tile_bbox, res, roi = NULL) {
+    area <- tile_bbox
+    if (.has(roi)) {
+        area <- .bbox(sf::st_intersection(
+            x = .roi_as_sf(roi, as_crs = .crs(tile_bbox)),
+            y = .bbox_as_sf(tile_bbox)
+        ))
+    }
+    # the quotient is rounded first, so a coordinate that is a multiple of
+    # res up to a float error does not take one more cell
+    cells <- function(coord) round(coord / res, digits = 6L)
+    xmin <- floor(cells(.xmin(area))) * res
+    xmax <- ceiling(cells(.xmax(area))) * res
+    ymin <- floor(cells(.ymin(area))) * res
+    ymax <- ceiling(cells(.ymax(area))) * res
+    list(
+        xmin = xmin,
+        xmax = xmax,
+        ymin = ymin,
+        ymax = ymax,
+        crs = .crs(tile_bbox),
+        ncols = as.integer(round((xmax - xmin) / res)),
+        nrows = as.integer(round((ymax - ymin) / res))
+    )
+}
+#' @title Check that a pixel of res fits in every tile
+#' @name .reg_check_res
+#' @keywords internal
+#' @noRd
+#' @description A pixel wider than its tile would take its value from the
+#'   images of other tiles, which the regularization of a tile does not read.
+#' @param  cube Data cube to be regularized
+#' @param  res  Resolution of the regularized cube
+#' @return Called for its error
+.reg_check_res <- function(cube, res) {
+    .check_set_caller(".reg_check_res")
+    sizes <- slider::slide_dfr(cube, function(tile) {
+        bbox <- .tile_bbox(tile)
+        tibble::tibble(
+            width = .xmax(bbox) - .xmin(bbox),
+            height = .ymax(bbox) - .ymin(bbox)
+        )
+    })
+    .check_that(all(res <= sizes[["width"]] & res <= sizes[["height"]]))
+    invisible(cube)
+}
 #' @title merges assets of a asset data cube
 #' @noRd
 #' @param  asset  assets data cube
@@ -152,28 +214,17 @@
         return(asset)
     }
 
-    # Create template based on tile metadata
+    # Create template on the grid that gdalcubes also gets
+    grid <- .reg_grid_bbox(
+        tile_bbox = .tile_bbox(asset), res = res, roi = roi
+    )
+    # the cutline masks the cells whose centre is outside the tile or ROI
     if (.has_not(roi)) {
         roi <- .bbox_as_sf(.tile_bbox(asset))
     }
-    roi_bbox <- .bbox(sf::st_intersection(
-        x = .roi_as_sf(roi, as_crs = .crs(asset)),
-        y = .bbox_as_sf(.bbox(asset))
-    ))
-    block <- list(
-        ncols = floor((.xmax(roi_bbox) - .xmin(roi_bbox)) / res),
-        nrows = floor((.ymax(roi_bbox) - .ymin(roi_bbox)) / res)
-    )
-    bbox <- list(
-        xmin = .xmin(roi_bbox),
-        xmax = .xmin(roi_bbox) + .ncols(block) * res,
-        ymin = .ymax(roi_bbox) - .nrows(block) * res,
-        ymax = .ymax(roi_bbox),
-        crs = .crs(roi_bbox)
-    )
     out_file <- .gdal_template_block(
-        block = block,
-        bbox = bbox,
+        block = grid[c("ncols", "nrows")],
+        bbox = grid[c("xmin", "xmax", "ymin", "ymax", "crs")],
         file = out_file,
         nlayers = 1L,
         miss_value = .miss_value(band_conf),

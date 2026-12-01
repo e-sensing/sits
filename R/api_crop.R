@@ -11,13 +11,15 @@
 #' @param  roi          ROI to crop
 #' @param  overwrite    Overwrite existing output file (Default is FALSE)
 #' @param  progress     Show progress bar??
+#' @param  gdal_params  Additional parameters of gdalwarp for each asset
 #' @return              Cropped data cube
 .crop <- function(cube,
                   output_dir,
                   roi = NULL,
                   multicores = 2L,
                   overwrite = FALSE,
-                  progress = progress) {
+                  progress = progress,
+                  gdal_params = list()) {
     .check_set_caller("sits_crop")
     # Pre-conditions
     .check_is_raster_cube(cube)
@@ -59,7 +61,8 @@
         asset_cropped <- .crop_asset(
             asset = asset,
             roi = roi,
-            output_file = out_file
+            output_file = out_file,
+            gdal_params = gdal_params
         )
         # Return a cropped asset
         asset_cropped
