@@ -716,7 +716,7 @@ test_that("Internal grid systems are not available in the regularization", {
     )
 })
 
-test_that("sits_regularize puts neighbour tiles on one lattice", {
+test_that("Regularize - neighbour tiles on one grid without gaps", {
     # cells of each column (x) and row (y) of tiles, by exact arithmetic:
     # floor(min / res) * res and ceiling(max / res) * res of the tile;
     # neighbours overlap, so there is no seam
@@ -771,18 +771,17 @@ test_that("sits_regularize puts neighbour tiles on one lattice", {
     )))
 })
 
-test_that("sits_regularize with a ROI takes the cells that hold it", {
+test_that("Regularize - ROI on the grid of res", {
     data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
     cube <- sits_cube(
         source = "BDC", collection = "MOD13Q1-6.1", data_dir = data_dir,
         progress = FALSE
     )
     # a rectangle in the CRS of the tile, off the lattice of 500 m
-    roi <- sf::st_sf(geometry = sf::st_as_sfc(sf::st_bbox(
-        c(xmin = -6060123, xmax = -6040321, ymin = -1300456,
-          ymax = -1290789),
-        crs = sf::st_crs(.cube_crs(cube))
-    )))
+    roi <- .bbox_as_sf(list(
+        xmin = -6060123, xmax = -6040321, ymin = -1300456,
+        ymax = -1290789, crs = .cube_crs(cube)
+    ))
     output_dir <- tempfile("reg_roi")
     dir.create(output_dir)
     on.exit(unlink(output_dir, recursive = TRUE), add = TRUE)

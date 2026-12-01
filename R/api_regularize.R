@@ -138,9 +138,10 @@
 .reg_grid_bbox <- function(tile_bbox, res, roi = NULL) {
     area <- tile_bbox
     if (.has(roi)) {
-        area <- .bbox(sf::st_intersection(
-            x = .roi_as_sf(roi, as_crs = .crs(tile_bbox)),
-            y = .bbox_as_sf(tile_bbox)
+        # the ROI goes to the CRS of the tile, the first argument
+        area <- .bbox(.intersection(
+            x = .bbox_as_sf(tile_bbox),
+            y = .roi_as_sf(roi)
         ))
     }
     # the quotient is rounded first, so a coordinate that is a multiple of

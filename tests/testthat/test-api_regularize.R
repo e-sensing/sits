@@ -1,4 +1,4 @@
-test_that(".reg_grid_bbox takes the cells of the lattice of res", {
+test_that("Regularize grid - cells of res hold the tile or ROI", {
     # MGRS tile 20LKP: its corner 199980 is not a multiple of 240 m
     tile <- list(
         xmin = 199980, xmax = 309780, ymin = 8790220, ymax = 8900020,
@@ -41,14 +41,14 @@ test_that(".reg_grid_bbox takes the cells of the lattice of res", {
     )
 })
 
-test_that(".reg_check_res refuses a res wider than a tile", {
+test_that("Regularize grid - res wider than a tile is an error", {
     # the synthetic tiles are 640 m wide
     cube <- .helper_regularize_tiles(overlap = 0L)
     expect_error(.reg_check_res(cube, res = 700))
     expect_no_error(.reg_check_res(cube, res = 640))
 })
 
-test_that(".reg_cube puts neighbour tiles on one lattice without gaps", {
+test_that("Regularize grid - GDAL path puts neighbour tiles on one grid", {
     # cells of each column (x) and row (y) of tiles, by exact arithmetic:
     # floor(min / res) * res and ceiling(max / res) * res of the tile;
     # neighbours overlap, so there is no seam
