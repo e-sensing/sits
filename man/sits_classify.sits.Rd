@@ -30,7 +30,8 @@
 (integer, min = 1, max = 2048).}
 
 \item{threads}{Number of torch threads in this process
-(integer, or NULL to use the available CPUs).}
+(integer, or NULL to use the available CPUs).
+Ignored when torch has no OpenMP (macOS).}
 
 \item{gpu_memory}{Memory available in GPU in GB (default = 4)}
 

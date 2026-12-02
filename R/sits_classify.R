@@ -107,6 +107,7 @@ sits_classify <- function(data, ml_model, ...) {
 #'                           (integer, min = 1, max = 2048).
 #' @param  threads           Number of torch threads in this process
 #'                           (integer, or NULL to use the available CPUs).
+#'                           Ignored when torch has no OpenMP (macOS).
 #' @param  gpu_memory        Memory available in GPU in GB (default = 4)
 #' @param  batch_size        Batch size for GPU classification.
 #' @param  progress          Logical: Show progress bar?
@@ -238,6 +239,7 @@ sits_classify.sits <- function(data,
 #'                           (integer, min = 1, max = 2048).
 #' @param  threads           Number of torch threads in this process
 #'                           (integer, or NULL to use the available CPUs).
+#'                           Ignored when torch has no OpenMP (macOS).
 #' @param  gpu_memory        Memory available in GPU in GB (default = 4)
 #' @param  batch_size        Batch size for GPU classification.
 #' @param  block_size        Size of the block read and written by each worker.
@@ -588,6 +590,7 @@ sits_classify.raster_cube <- function(data,
 #'                           (integer, min = 1, max = 2048).
 #' @param  threads           Number of torch threads in this process
 #'                           (integer, or NULL to use the available CPUs).
+#'                           Ignored when torch has no OpenMP (macOS).
 #' @param  gpu_memory        Memory available in GPU in GB (default = 4)
 #' @param  batch_size        Batch size for GPU classification.
 #' @param  block_size        Size of the block read and written by each worker.

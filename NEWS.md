@@ -41,7 +41,9 @@ remove deprecated functions. The highlights below are grouped by theme.
   cluster, for large-scale operational use
 * Improve parallel error reporting
 * Skip NA pixels during ML inference in `.classify_tile` for better performance
-* Limit the `torch` threads to the CPUs of the process cgroup, or to the new `threads` argument of `sits_train()`, `sits_classify()` and `sits_encode()`
+* Limit the `torch` threads to the CPUs of the process cgroup, or to the new
+  `threads` argument of `sits_train()`, `sits_classify()` and `sits_encode()`;
+  not on macOS, where `torch` has no OpenMP and keeps its first thread count
 * Unify the normalization of the CPU and GPU pipelines; a few GPU probabilities change in the fourth decimal place
 * Run `sits_texture()` on a CUDA or MPS GPU, with C++ on the CPU
 * Size the workers and blocks of `sits_texture()` by `memsize` and the new
@@ -138,11 +140,8 @@ remove deprecated functions. The highlights below are grouped by theme.
 * Fix `sits_cube()` for BDC: the personal token comes from `BDC_ACCESS_KEY`;
   without it, a message is shown until 2027-01-04 and an error from that date
 * Fix the recovery of a dead parallel worker, so that its job runs again on a new worker with the same setup
-* Fix the grid of `sits_regularize()`: gdalcubes centred its pixels and
-  `gdalwarp` started at the tile corner, so cubes of the two paths could not
-  be merged and neighbour tiles could leave a gap; both paths now take the
-  cells of one grid of multiples of `res` that hold the tile or ROI, and a
-  `res` larger than a tile is an error
+* Fix the grid of `sits_regularize()`: gdalcubes and `gdalwarp` now use
+  cells on multiples of `res`
 * Reduce the size of trained models, which no longer grows with the number of training samples
 * Fix the extent of the files that `sits_classify()` and `sits_encode()` write on a GPU
 * Fix `sits_model_export()` for LightGBM models

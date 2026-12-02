@@ -12,7 +12,8 @@ sits_train(samples, ml_method = sits_rfor(), threads = NULL)
 \item{ml_method}{Machine learning method.}
 
 \item{threads}{Number of torch threads for training
-(integer, or NULL to use the available CPUs).}
+(integer, or NULL to use the available CPUs).
+Ignored when torch has no OpenMP (macOS).}
 }
 \value{
 Model fitted to input data

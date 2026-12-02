@@ -25,6 +25,7 @@
 #' @param  ml_method        Machine learning method.
 #' @param  threads          Number of torch threads for training
 #'                          (integer, or NULL to use the available CPUs).
+#'                          Ignored when torch has no OpenMP (macOS).
 #' @return                  Model fitted to input data
 #'                          to be passed to \code{\link[sits]{sits_classify}}
 #'
