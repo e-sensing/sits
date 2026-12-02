@@ -33,7 +33,8 @@ values in each time series (default:
 (minimum 1, maximum 2048).}
 
 \item{threads}{Integer, or NULL. Number of torch threads in this
-process (NULL uses the available CPUs).}
+process (NULL uses the available CPUs).
+Ignored when torch has no OpenMP (macOS).}
 
 \item{gpu_memory}{Numeric. GPU memory available for encoding (in GB).}
 

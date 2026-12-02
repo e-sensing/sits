@@ -509,18 +509,30 @@
 .torch_cpu_train <- function() {
     !.torch_gpu_available()
 }
+#' @title Can the torch threads change in this process?
+#' @name .torch_threads_settable
+#' @keywords internal
+#' @noRd
+#' @description Without OpenMP (macOS builds) torch uses its own thread
+#'   pool, which keeps the first number of threads and only warns on a
+#'   new one.
+#' @return TRUE/FALSE
+.torch_threads_settable <- function() {
+    torch::backends_openmp_is_available()
+}
 #' @title Set the CPU threads of torch in this process
 #' @name .torch_set_threads
 #' @keywords internal
 #' @noRd
 #' @description Sets the torch threads to \code{threads}, or to the CPUs
 #'   available to the process (\code{.parallel_cores()}) when
-#'   \code{threads} is NULL. Does nothing when torch is not functional.
+#'   \code{threads} is NULL. Does nothing when torch is not functional
+#'   or when its threads cannot change (\code{.torch_threads_settable()}).
 #' @param threads Number of threads (integer, or NULL).
 #' @return The previous number of threads, to be passed back on exit;
-#'   NULL when torch is not functional.
+#'   NULL when nothing was set, so the restore does nothing either.
 .torch_set_threads <- function(threads = NULL) {
-    if (!.torch_is_functional()) {
+    if (!.torch_is_functional() || !.torch_threads_settable()) {
         return(invisible(NULL))
     }
     old_threads <- torch::torch_get_num_threads()

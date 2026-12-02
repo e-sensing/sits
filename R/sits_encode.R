@@ -104,6 +104,7 @@ sits_encode <- function(data, encoder, ...) {
 #'   (minimum 1, maximum 2048).
 #' @param threads Integer, or NULL. Number of torch threads in this
 #'   process (NULL uses the available CPUs).
+#'   Ignored when torch has no OpenMP (macOS).
 #' @param gpu_memory Numeric. GPU memory available for encoding (in GB).
 #' @param batch_size Integer. Batch size used when encoding on GPU.
 #' @param progress Logical. If \code{TRUE}, show a progress bar.
@@ -231,6 +232,7 @@ sits_encode.sits <- function(data,
 #'   (minimum 1).
 #' @param threads Integer, or NULL. Number of torch threads in this
 #'   process (NULL uses the available CPUs).
+#'   Ignored when torch has no OpenMP (macOS).
 #' @param gpu_memory Integer. GPU memory available for encoding in GB
 #'   (minimum 1).
 #' @param batch_size Integer. Batch size used when encoding on GPU.

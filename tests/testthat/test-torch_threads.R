@@ -1,6 +1,7 @@
 test_that("Torch threads - CPU cores by default", {
     skip_if_not_installed("torch")
     skip_if_not(torch::torch_is_installed())
+    skip_if_not(torch::backends_openmp_is_available(), "torch has no OpenMP")
     before <- torch::torch_get_num_threads()
     on.exit(torch::torch_set_num_threads(before), add = TRUE)
     torch::torch_set_num_threads(1L)
@@ -38,9 +39,39 @@ test_that("Torch threads - torch not functional", {
     expect_no_error(.torch_set_threads(old))
 })
 
+test_that("Torch threads - torch without OpenMP", {
+    skip_if_not_installed("torch")
+    skip_if_not(torch::torch_is_installed())
+    before <- torch::torch_get_num_threads()
+    asked <- 0L
+    local_mocked_bindings(.torch_threads_settable = function() {
+        asked <<- asked + 1L
+        FALSE
+    })
+    # the stop makes any change of the threads fail the test
+    local_mocked_bindings(
+        torch_set_num_threads = function(...) stop("threads changed"),
+        .package = "torch"
+    )
+    seen <- NA_integer_
+    ml_method <- local({
+        optimizer <- NULL
+        function(samples) {
+            seen <<- torch::torch_get_num_threads()
+            function(values) values
+        }
+    })
+    expect_no_error(sits_train(samples_modis_ndvi, ml_method, threads = 2L))
+    # asked once to set and once to restore
+    expect_equal(asked, 2L)
+    expect_equal(seen, before)
+    expect_equal(torch::torch_get_num_threads(), before)
+})
+
 test_that("Torch threads - sits_train", {
     skip_if_not_installed("torch")
     skip_if_not(torch::torch_is_installed())
+    skip_if_not(torch::backends_openmp_is_available(), "torch has no OpenMP")
     before <- torch::torch_get_num_threads()
     on.exit(torch::torch_set_num_threads(before), add = TRUE)
     torch::torch_set_num_threads(3L)
@@ -75,6 +106,7 @@ test_that("Torch threads - sits_train", {
 test_that("Torch threads - sits_train with a non-torch method", {
     skip_if_not_installed("torch")
     skip_if_not(torch::torch_is_installed())
+    skip_if_not(torch::backends_openmp_is_available(), "torch has no OpenMP")
     before <- torch::torch_get_num_threads()
     on.exit(torch::torch_set_num_threads(before), add = TRUE)
     torch::torch_set_num_threads(3L)
@@ -120,6 +152,7 @@ test_that("Torch threads - sits_classify", {
     skip_if_not_installed("torch")
     skip_if_not(torch::torch_is_installed())
     skip_if_not_installed("luz")
+    skip_if_not(torch::backends_openmp_is_available(), "torch has no OpenMP")
     before <- torch::torch_get_num_threads()
     on.exit(torch::torch_set_num_threads(before), add = TRUE)
     set.seed(42L)
@@ -204,6 +237,7 @@ test_that("Torch threads - sits_encode", {
     skip_if_not_installed("torch")
     skip_if_not(torch::torch_is_installed())
     skip_if_not_installed("luz")
+    skip_if_not(torch::backends_openmp_is_available(), "torch has no OpenMP")
     before <- torch::torch_get_num_threads()
     on.exit(torch::torch_set_num_threads(before), add = TRUE)
     set.seed(42L)
@@ -252,6 +286,7 @@ test_that("Torch threads - validation and tuning", {
     skip_if_not(torch::torch_is_installed())
     skip_if_not_installed("luz")
     skip_if_not_installed("caret")
+    skip_if_not(torch::backends_openmp_is_available(), "torch has no OpenMP")
     before <- torch::torch_get_num_threads()
     on.exit(torch::torch_set_num_threads(before), add = TRUE)
     set.seed(42L)

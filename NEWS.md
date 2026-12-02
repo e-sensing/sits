@@ -41,7 +41,9 @@ remove deprecated functions. The highlights below are grouped by theme.
   cluster, for large-scale operational use
 * Improve parallel error reporting
 * Skip NA pixels during ML inference in `.classify_tile` for better performance
-* Limit the `torch` threads to the CPUs of the process cgroup, or to the new `threads` argument of `sits_train()`, `sits_classify()` and `sits_encode()`
+* Limit the `torch` threads to the CPUs of the process cgroup, or to the new
+  `threads` argument of `sits_train()`, `sits_classify()` and `sits_encode()`;
+  not on macOS, where `torch` has no OpenMP and keeps its first thread count
 * Unify the normalization of the CPU and GPU pipelines; a few GPU probabilities change in the fourth decimal place
 * Run `sits_texture()` on a CUDA or MPS GPU, with C++ on the CPU
 * Size the workers and blocks of `sits_texture()` by `memsize` and the new
