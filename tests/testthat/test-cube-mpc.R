@@ -549,8 +549,18 @@ test_that("Accessing COP-DEM-30 from MPC", {
         end_date = "2021-09-30",
         progress = FALSE
     )
+    cube_s2_reg <- sits_regularize(
+        cube = cube_s2,
+        tiles = c("22LBL"),
+        res = 100,
+        period = "P1M",
+        memsize = 12,
+        multicores = 6,
+        output_dir = output_dir,
+        progress = FALSE
+    )
     bbox_dem <- sits_bbox(cube_dem_reg)
-    bbox_s2 <- sits_bbox(cube_s2)
+    bbox_s2 <- sits_bbox(cube_s2_reg)
     expect_equal(bbox_dem$xmin, bbox_s2$xmin)
     expect_equal(bbox_dem$ymin, bbox_s2$ymin)
     expect_equal(bbox_dem$xmax, bbox_s2$xmax)

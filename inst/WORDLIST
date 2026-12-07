@@ -1,8 +1,10 @@
 ARD
+AEF
 Achanta
 Acknowledgements
 Alain
 Alexandre
+AlphaEarth
 Alves
 ALOS
 Amazonia
@@ -57,6 +59,7 @@ Convolutional
 Contrastive
 Coordenação
 Cornuéjols
+CMRG
 CUDA
 CVF
 Cyberinfrastructure
@@ -94,6 +97,7 @@ Francesco
 François
 Fua
 GDAL
+GeoParquet
 GEOTIFF
 GRD
 GTiff
@@ -123,10 +127,12 @@ Haralick
 Hassan
 Herold
 HLS
+HLSS
 Hijmans
 Hotfix
 Houshang
 Howarth
+HuggingFace
 HRV
 ICLR
 ICML
@@ -169,6 +175,7 @@ Lafabregue
 Landrieu
 LeCun
 LeJEPA
+L'Ecuyer
 Lhassane
 Loic
 Lemire's
@@ -188,6 +195,7 @@ Mattias
 Maus
 Misra
 Mohr
+MPS
 Nasa
 NDVI
 Nacional
@@ -199,9 +207,12 @@ Nowosad
 Nível
 NNLS
 OBIA
+OData
 OGH
 Oguiza
 Olofsson
+OpenMP
+OpenSearch
 Organising
 Oversample
 PALSAR
@@ -246,6 +257,7 @@ SDC
 SGD
 SHP
 SIG
+SIGPIPE
 SIGReg
 SLIC
 SNIC
@@ -272,6 +284,8 @@ Sinop
 Siriseriwan
 Sociedade
 Spatio
+SpatRaster
+SpatRasterDataset
 SMA
 Somshubra
 Stehman
@@ -314,6 +328,7 @@ Wehrens
 Weizhong
 Whittaker
 Willmann
+WKB
 WKT
 Wulder
 WORLDCOVER
@@ -354,6 +369,7 @@ bzip
 cauchyturing
 cerrado
 classe
+cgroup
 codecov
 co-occurrence
 coord
@@ -411,6 +427,7 @@ geospatial
 ggplot
 github
 gmail
+gpkg
 grDevices
 grey
 gui
@@ -546,6 +563,7 @@ specialised
 Superpixel
 stac
 subimage
+substream
 summarization
 supercell
 supercells

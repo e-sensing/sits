@@ -46,7 +46,6 @@ required parameters.
 \item SOM evaluate cluster: see \code{\link{plot.som_evaluate_cluster}}
 \item geo-distances: see \code{\link{plot.geo_distances}}
 \item random forest model: see \code{\link{plot.rfor_model}}
-\item xgboost model: see \code{\link{plot.xgb_model}}
 \item torch ML model: see \code{\link{plot.torch_model}}
 }
 

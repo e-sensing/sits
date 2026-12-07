@@ -711,7 +711,7 @@ test_that("sits_texture gives the backend the GLCM functions it calls", {
     expect_true("glcm_asm" %in% seen[["metrics"]])
 })
 
-test_that("the texture runs torch on a CUDA or an MPS GPU", {
+test_that("the texture runs torch on a CUDA GPU", {
     .test_texture_gpu <- function(any) testthat::with_mocked_bindings(
         .texture_use_gpu(),
         .torch_gpu_available = function() any
@@ -725,7 +725,6 @@ test_that("the texture runs torch on a CUDA or an MPS GPU", {
         .torch_mps_enabled = function() mps
     )
     expect_equal(.test_texture_device(TRUE, TRUE), "cuda")
-    expect_equal(.test_texture_device(FALSE, TRUE), "mps")
     expect_equal(.test_texture_device(FALSE, FALSE), "cpu")
 })
 

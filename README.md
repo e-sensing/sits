@@ -38,17 +38,19 @@ earth observation data cubes. The basic workflow in `sits` is:
 4.  Extract labelled time series from data cubes to be used as training
     samples.
 5.  Perform samples quality control using self-organised maps.
-6.  Train machine learning and deep learning models.
-7.  Tune deep learning models for improved accuracy.
-8.  Classify data cubes using machine learning and deep learning models,
+6.  Produce self-supervised encoder models for Earth observation data.
+7.  Use encoder models to produce Earth observation embeddings.
+8.  Train machine learning and deep learning models.
+9.  Tune deep learning models for improved accuracy.
+10. Classify data cubes using machine learning and deep learning models,
     with GPU support if available.
-9.  Run spatial-temporal segmentation methods for object-based time
+11. Run spatial-temporal segmentation methods for object-based time
     series classification.
-10. Post-process classified images with Bayesian smoothing to remove
+12. Post-process classified images with Bayesian smoothing to remove
     outliers.
-11. Estimate uncertainty values of classified images.
-12. Evaluate classification accuracy using best practices.
-13. Improve results with active learning and self-supervised learning
+13. Estimate uncertainty values of classified images.
+14. Evaluate classification accuracy using best practices.
+15. Improve results with active learning and self-supervised learning
     methods.
 
 <div class="figure" style="text-align: center">
@@ -100,9 +102,9 @@ devtools::install_github("e-sensing/sits", dependencies = TRUE)
 # load the sits library
 library(sits)
 #> SITS - satellite image time series analysis.
-#> Loaded sits v1.5.4.
+#> Loaded sits v2.0.0.
 #>         See ?sits for help, citation("sits") for use in publication.
-#>         Documentation avaliable in https://e-sensing.github.io/sitsbook/
+#>         Documentation available in https://e-sensing.github.io/sitsbook/
 ```
 
 ### Configuring the Python environment
@@ -139,7 +141,7 @@ configuration in most cases.
 ### Image Collections Accessible by `sits`
 
 Users create data cubes from analysis-ready data (ARD) image collections
-available in cloud services. The collections accessible in `sits` 1.5.4
+available in cloud services. The collections accessible in `sits` 2.0.0
 are:
 
 - Brazil Data Cube - [BDC](https://data.inpe.br/bdc/en/home-page-2/):
@@ -322,6 +324,7 @@ point_mt_6bands |>
     sits_select(bands = "NDVI") |>
     sits_classify(rfor_model) |>
     plot()
+#>   |                                                                              |                                                                      |   0%  |                                                                              |===================================                                   |  50%  |                                                                              |======================================================================| 100%
 ```
 
 <div class="figure" style="text-align: center">
@@ -357,16 +360,19 @@ probs_cube <- sits_classify(
     ml_model = rfor_model,
     output_dir = tempdir()
 )
+#>   |                                                                              |                                                                      |   0%  |                                                                              |===================================                                   |  50%  |                                                                              |======================================================================| 100%
 # apply a bayesian smoothing to remove outliers
 bayes_cube <- sits_smooth(
     cube = probs_cube,
     output_dir = tempdir()
 )
+#>   |                                                                              |                                                                      |   0%  |                                                                              |===================================                                   |  50%  |                                                                              |======================================================================| 100%
 # generate a thematic map
 label_cube <- sits_label_classification(
     cube = bayes_cube,
     output_dir = tempdir()
 )
+#>   |                                                                              |                                                                      |   0%  |                                                                              |======================================================================| 100%
 # plot the the labelled cube
 plot(label_cube)
 ```

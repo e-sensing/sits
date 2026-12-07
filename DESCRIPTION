@@ -42,11 +42,10 @@ Description: An end-to-end toolkit for land use and land cover classification
     Performance is optimized for both CPU and GPU hardware.
     Enables best practices for estimating area and assessing accuracy of land change. 
     Includes object-based spatio-temporal segmentation for space-time OBIA.
-    Supports generating embeddings using self-supervised leaning 
-    with masked autoencoders, LeJEPA (Lean Joint-Embedding Predictive Architecture),
-    and VICReg (Variance-Invariance-Covariance Regularization). Also supports
-    supervised training for embedding generation with Barlow Twins and 
-    Supervised Contrastive Learning.
+    Supports generating embeddings using self-supervised learning 
+    with masked autoencoders, 'LeJEPA' (Lean Joint-Embedding Predictive
+    Architecture), 'VICReg' (Variance-Invariance-Covariance
+    Regularization) and Barlow Twins. 
     Minimum recommended requirements: 32 GB RAM and 8 CPU dual-core.
 Encoding: UTF-8
 Language: en-US
@@ -319,4 +318,4 @@ Collate:
     'sits_variance.R'
     'sits_xlsx.R'
     'zzz.R'
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2

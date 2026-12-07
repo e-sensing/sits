@@ -24,7 +24,6 @@
 #' \item SOM evaluate cluster: see \code{\link{plot.som_evaluate_cluster}}
 #' \item geo-distances: see \code{\link{plot.geo_distances}}
 #' \item random forest model: see \code{\link{plot.rfor_model}}
-#' \item xgboost model: see \code{\link{plot.xgb_model}}
 #' \item torch ML model: see \code{\link{plot.torch_model}}
 #' }
 #' @description   Plots the time series to be used for classification
@@ -2736,39 +2735,6 @@ plot.som_clean_samples <- function(x, ...) {
         ) +
         ggplot2::ggtitle("Class noise detection")
     g
-}
-#' @title  Plot XGB model
-#' @name   plot.xgb_model
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#'
-#' @description Plots trees in an extreme gradient boosting model.
-#'
-#'
-#' @param  x             Object of class "xgb_model".
-#' @param  ...           Further specifications for \link{plot}.
-#' @param  tree_idx      Number of tree to be plotted
-#' @return               A plot
-#'
-#'
-#' @examples
-#' if (sits_run_examples()) {
-#'     # Retrieve the samples for Mato Grosso
-#'     # train an extreme gradient boosting
-#'     xgb_model <- sits_train(samples_modis_ndvi,
-#'         ml_method = sits_xgboost()
-#'     )
-#'     plot(xgb_model)
-#' }
-#' @export
-#'
-plot.xgb_model <- function(x, ...,
-                           tree_idx = 1) {
-    .check_is_sits_model(x)
-    # retrieve the XGB object from the environment
-    xgb <- .ml_model(x)
-    # plot the tree
-    p <- xgboost::xgb.plot.tree(model = xgb, tree_idx = tree_idx)
-    return(p)
 }
 #' @title  Plot Torch (deep learning) model
 #' @name   plot.torch_model

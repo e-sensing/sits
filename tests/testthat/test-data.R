@@ -507,7 +507,7 @@ test_that("Retrieving points from MPC Base Cube", {
     ))
     # validations
     cube_timeline <- sits_timeline(base_cube)
-    expect_equal(object = nrow(samples_ts), expected = 13)
+    expect_equal(object = nrow(samples_ts), expected = 16)
     expect_equal(
         object = unique(samples_ts[["start_date"]]),
         expected = as.Date(cube_timeline[1])

@@ -25,7 +25,6 @@ LICENSE
 ^\.github$
 ^codecov\.yml$
 .rcookies
-^cran-comments\.md$
 ^CRAN-SUBMISSION$
 ^_pkgdown\.yml$
 ^docs$
@@ -37,3 +36,4 @@ LICENSE
 ^plan$
 ^\.posit/assistant$
 ^presentations$
+cran-comments.md

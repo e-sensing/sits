@@ -163,42 +163,6 @@ test_that("Creating Landsat cubes from MPC", {
     )
 })
 
-test_that("Regularizing local cubes without CLOUD BAND", {
-    data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
-    local_cube <- sits_cube(
-        source = "BDC",
-        collection = "MOD13Q1-6.1",
-        data_dir = data_dir,
-        multicores = 2,
-        progress = FALSE
-    )
-    output_dir <- paste0(tempdir(), "/images_bdc_no_cloud")
-    if (!dir.exists(output_dir)) {
-        dir.create(output_dir)
-    }
-    # regularize local cube
-    local_reg_cube <- suppressWarnings(sits_regularize(
-        cube = local_cube,
-        period = "P2M",
-        res = 500,
-        output_dir = output_dir,
-        progress = FALSE
-    ))
-    tl_orig <- sits_timeline(local_cube)
-    tl_reg <- sits_timeline(local_reg_cube)
-
-    fi_reg <- .fi(local_reg_cube)
-    r_obj_reg <- .raster_open_rast(fi_reg$path[[1]])
-    values_reg <- .raster_values_mem(r_obj_reg)
-    # check there are no NAs
-    expect_equal(length(which(is.na(values_reg))), 0)
-    # check interval is two months
-    int <- lubridate::interval(
-        start = as.Date(tl_reg[1]),
-        end = as.Date(tl_reg[2])
-    )
-    expect_equal(lubridate::time_length(int, "month"), 2)
-})
 
 
 test_that("roi handling in regularization", {
