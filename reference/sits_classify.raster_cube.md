@@ -16,14 +16,15 @@ sits_classify(
   ...,
   roi = NULL,
   exclusion_mask = NULL,
-  filter_fn = NULL,
   impute_fn = impute_linear(),
   start_date = NULL,
   end_date = NULL,
   memsize = 8L,
   multicores = 2L,
+  threads = NULL,
   gpu_memory = 4L,
-  batch_size = 2L^gpu_memory,
+  batch_size = 1000 * gpu_memory,
+  block_size = NULL,
   output_dir,
   version = "v1",
   verbose = FALSE,
@@ -57,11 +58,6 @@ sits_classify(
   Areas to be excluded from the classification process. It can be
   defined by a sf object or by a shapefile.
 
-- filter_fn:
-
-  Smoothing filter to be applied - optional (closure containing object
-  of class "function").
-
 - impute_fn:
 
   Imputation function to remove NA.
@@ -84,6 +80,11 @@ sits_classify(
   Number of cores to be used for classification (integer, min = 1, max =
   2048).
 
+- threads:
+
+  Number of torch threads in this process (integer, or NULL to use the
+  available CPUs). Ignored when torch has no OpenMP (macOS).
+
 - gpu_memory:
 
   Memory available in GPU in GB (default = 4)
@@ -91,6 +92,13 @@ sits_classify(
 - batch_size:
 
   Batch size for GPU classification.
+
+- block_size:
+
+  Size of the block read and written by each worker. An named vector
+  with `c(nrows, ncols)`. Default is `NULL`, which computes an optimal
+  block size from `memsize`, `multicores` and the internal block size of
+  the raster files.
 
 - output_dir:
 
@@ -118,21 +126,18 @@ class "probs_cube").
 
 The `roi` parameter defines a region of interest. Either:
 
-1.  A path to a shapefile with polygons;
+1.  A path to a shapefile ("shp") with polygons;
 
-2.  An `sf` object with POLYGON or MULTIPOLYGON geometry;
+2.  A path to a single-layer geopackage file ("gpkg") with polygons;
 
-3.  A named XY vector (`xmin`, `xmax`, `ymin`, `ymax`) in WGS84;
+3.  An `sf` object with POLYGON or MULTIPOLYGON geometry;
 
-4.  A name lat/long vector (`lon_min`, `lon_max`, `lat_min`, `lat_max`);
+4.  A `SpatExtent` object from `terra` package;
 
-Parameter `filter_fn` parameter specifies a smoothing filter to be
-applied to each time series for reducing noise. Currently, options are
-Savitzky-Golay (see
-[`sits_sgolay`](https://e-sensing.github.io/sits/reference/sits_sgolay.md))
-and Whittaker (see
-[`sits_whittaker`](https://e-sensing.github.io/sits/reference/sits_whittaker.md))
-filters.
+5.  A named XY vector (`xmin`, `xmax`, `ymin`, `ymax`) in XY
+    coordinates;
+
+6.  A name lat/long vector (`lon_min`, `lon_max`, `lat_min`, `lat_max`);
 
 Parameter `impute_fn` defines a 1D function that will be used to
 interpolate NA values in each time series. Currently sits supports the
@@ -149,12 +154,22 @@ The region can be defined by multiple polygons. Either a path to a
 shapefile with polygons or a `sf` object with POLYGON or MULTIPOLYGON
 geometry;
 
-When using a GPU for deep learning, `gpu_memory` indicates the memory of
-the graphics card which is available for processing. The parameter
-`batch_size` defines the size of the matrix (measured in number of rows)
-which is sent to the GPU for classification. Users can test different
-values of `batch_size` to find out which one best fits their GPU
-architecture.
+Parameter `block_size` overrides the block partitioning that `sits`
+computes automatically. It is intended for experienced users. The
+default `NULL` is appropriate in nearly all cases.
+
+When using a GPU for deep learning, the parameter `batch_size` defines
+the size of the matrix (measured in number of rows) which is sent to the
+GPU in each forward pass. This is what bounds the GPU memory used: a
+data cube block is read and written as a whole, but is sent to the model
+in slices of `batch_size` rows, so that only one slice is held in the
+graphics card at a time.
+
+Do not confuse this parameter with the `batch_size` used to train a
+model, which is much smaller. Values in the order of `2^15` are a good
+starting point; larger values increase throughput at the cost of GPU
+memory. If the requested value does not fit, `sits` splits it and
+retries, reporting a warning.
 
 It is not possible to have an exact idea of the size of Deep Learning
 models in GPU memory, as the complexity of the model and factors such as
@@ -165,9 +180,8 @@ the Deep Learning model that will be used.
 For users of Apple M3 chips or similar with a Neural Engine, be aware
 that these chips share memory between the GPU and the CPU. Tests
 indicate that the `memsize` should be set to half to the total memory
-and the `batch_size` parameter should be a small number (we suggest the
-value of 64). Be aware that increasing these parameters may lead to
-memory conflicts.
+and the `batch_size` parameter should use the default value. Be aware
+that increasing these parameters may lead to memory conflicts.
 
 ## Examples
 

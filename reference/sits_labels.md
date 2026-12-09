@@ -41,6 +41,15 @@ sits_labels(data)
 
 The labels of the input data (character vector).
 
+## See also
+
+Other metadata:
+[`sits_bands()`](https://e-sensing.github.io/sits/reference/sits_bands.md),
+[`sits_bbox()`](https://e-sensing.github.io/sits/reference/sits_bbox.md),
+[`sits_labels<-()`](https://e-sensing.github.io/sits/reference/sits_labels-set.md),
+[`sits_labels_summary()`](https://e-sensing.github.io/sits/reference/sits_labels_summary.md),
+[`sits_timeline()`](https://e-sensing.github.io/sits/reference/sits_timeline.md)
+
 ## Author
 
 Rolf Simoes, <rolfsimoes@gmail.com>

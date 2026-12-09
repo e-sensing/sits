@@ -111,6 +111,13 @@ pp. 42-57.
 Guide. National forest monitoring assessment working paper No.46/E,
 2016.
 
+## See also
+
+Other validation and accuracy:
+[`sits_accuracy_summary()`](https://e-sensing.github.io/sits/reference/sits_accuracy_summary.md),
+[`sits_kfold_validate()`](https://e-sensing.github.io/sits/reference/sits_kfold_validate.md),
+[`sits_validate()`](https://e-sensing.github.io/sits/reference/sits_validate.md)
+
 ## Author
 
 Rolf Simoes, <rolfsimoes@gmail.com>

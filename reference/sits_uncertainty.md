@@ -26,10 +26,12 @@ sits_uncertainty(
   cube,
   ...,
   type = "entropy",
+  agg_method = "mean",
   multicores = 2L,
   memsize = 4L,
   output_dir,
-  version = "v1"
+  version = "v1",
+  progress = TRUE
 )
 
 # S3 method for class 'raster_cube'
@@ -73,6 +75,11 @@ sits_uncertainty(cube, ...)
 
   Check progress bar?
 
+- agg_method:
+
+  Aggregation method for probabilities. One of "mean" (default) or
+  "median".
+
 ## Value
 
 An uncertainty data cube
@@ -106,6 +113,20 @@ The supported types of uncertainty are:
 
 Monarch, Robert Munro. Human-in-the-Loop Machine Learning: Active
 learning and annotation for human-centered AI. Simon and Schuster, 2021.
+
+## See also
+
+Other classification:
+[`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md),
+[`sits_clean()`](https://e-sensing.github.io/sits/reference/sits_clean.md),
+[`sits_combine_predictions()`](https://e-sensing.github.io/sits/reference/sits_combine_predictions.md),
+[`sits_get_class()`](https://e-sensing.github.io/sits/reference/sits_get_class.md),
+[`sits_get_probs()`](https://e-sensing.github.io/sits/reference/sits_get_probs.md),
+[`sits_label_classification()`](https://e-sensing.github.io/sits/reference/sits_label_classification.md),
+[`sits_reclassify()`](https://e-sensing.github.io/sits/reference/sits_reclassify.md),
+[`sits_show_prediction()`](https://e-sensing.github.io/sits/reference/sits_show_prediction.md),
+[`sits_smooth()`](https://e-sensing.github.io/sits/reference/sits_smooth.md),
+[`sits_variance()`](https://e-sensing.github.io/sits/reference/sits_variance.md)
 
 ## Author
 

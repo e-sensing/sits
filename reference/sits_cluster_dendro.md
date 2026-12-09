@@ -29,6 +29,7 @@ sits_cluster_dendro(
   linkage = "ward.D2",
   k = NULL,
   palette = "RdYlGn",
+  multicores = 2L,
   ...
 )
 ```
@@ -64,6 +65,10 @@ sits_cluster_dendro(
 
   Color palette as per \`grDevices::hcl.pals()\` function.
 
+- multicores:
+
+  Number of cores to be used (integer, min = 1, max = 2048).
+
 - ...:
 
   Additional parameters to be passed to dtwclust::tsclust() function.
@@ -80,6 +85,16 @@ Please refer to the sits documentation available in
 ## References
 
 "dtwclust" R package.
+
+## See also
+
+Other clustering and SOM:
+[`sits_cluster_clean()`](https://e-sensing.github.io/sits/reference/sits_cluster_clean.md),
+[`sits_cluster_frequency()`](https://e-sensing.github.io/sits/reference/sits_cluster_frequency.md),
+[`sits_som_clean_samples()`](https://e-sensing.github.io/sits/reference/sits_som_clean_samples.md),
+[`sits_som_evaluate_cluster()`](https://e-sensing.github.io/sits/reference/sits_som_evaluate_cluster.md),
+[`sits_som_map()`](https://e-sensing.github.io/sits/reference/sits_som_map.md),
+[`sits_som_remove_samples()`](https://e-sensing.github.io/sits/reference/sits_som_remove_samples.md)
 
 ## Author
 

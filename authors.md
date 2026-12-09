@@ -24,6 +24,10 @@
 
 - **Daniel Falbel**. Contributor.
 
+- **Renato Assuncao**. Contributor.
+
+- **Alexandre Carvalho**. Contributor.
+
 - **Gilberto Queiroz**. Contributor.
 
 - **Johannes Reiche**. Contributor.
@@ -32,14 +36,14 @@
 
 - **Pedro Brito**. Contributor.
 
-- **Renato Assuncao**. Contributor.
-
 - **Ricardo Cartaxo**. Contributor.
+
+- **Bianca Zadrozny**. Contributor.
 
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/e-sensing/sits/blob/v1.5.4/inst/CITATION)
+[`inst/CITATION`](https://github.com/e-sensing/sits/blob/master/inst/CITATION)
 
 Simoes R, Camara G, Queiroz G, Souza F, Andrade P, Santos L, Carvalho A,
 Ferreira K (2021). “Satellite Image Time Series Analysis for Big Earth

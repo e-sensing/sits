@@ -5,11 +5,14 @@ input. See each function description for the required parameters.
 
 - sits tibble: see `plot.sits`
 
+- embeddings: see
+  [`plot.embeddings`](https://e-sensing.github.io/sits/reference/plot.embeddings.md)
+
 - patterns: see
   [`plot.patterns`](https://e-sensing.github.io/sits/reference/plot.patterns.md)
 
 - classified time series: see
-  [`plot.predicted`](https://e-sensing.github.io/sits/reference/plot.predicted.md)
+  [`plot.sits_predicted`](https://e-sensing.github.io/sits/reference/plot.sits_predicted.md)
 
 - raster cube: see
   [`plot.raster_cube`](https://e-sensing.github.io/sits/reference/plot.raster_cube.md)
@@ -52,9 +55,6 @@ input. See each function description for the required parameters.
 
 - random forest model: see
   [`plot.rfor_model`](https://e-sensing.github.io/sits/reference/plot.rfor_model.md)
-
-- xgboost model: see
-  [`plot.xgb_model`](https://e-sensing.github.io/sits/reference/plot.xgb_model.md)
 
 - torch ML model: see
   [`plot.torch_model`](https://e-sensing.github.io/sits/reference/plot.torch_model.md)

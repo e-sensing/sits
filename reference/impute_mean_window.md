@@ -48,6 +48,21 @@ The implementation of this function was adapted from the `imputeTS` R
 Package. The code is open-source, under the GPL license, and is
 available on GitHub <https://github.com/SteffenMoritz/imputeTS>.
 
+## See also
+
+Other imputation:
+[`impute_linear()`](https://e-sensing.github.io/sits/reference/impute_linear.md),
+[`impute_mean()`](https://e-sensing.github.io/sits/reference/impute_mean.md),
+[`impute_median()`](https://e-sensing.github.io/sits/reference/impute_median.md)
+
 ## Author
 
 Felipe Carlos, <efelipecarlos@gmail.com>
+
+## Examples
+
+``` r
+# fill NA values with a weighted moving average (window k = 2)
+impute_mean_window(c(1, 2, NA, 4, NA, 6), k = 2)
+#> [1] 1.000000 2.000000 2.333333 4.000000 5.000000 6.000000
+```

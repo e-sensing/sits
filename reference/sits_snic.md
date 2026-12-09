@@ -42,10 +42,22 @@ sits_snic(
   Distance (in pixels) from the image borders within which no seeds are
   placed.
 
+## Value
+
+A segmentation function (closure) to be passed to
+[`sits_segment`](https://e-sensing.github.io/sits/reference/sits_segment.md)
+through its `seg_fn` argument.
+
 ## References
 
 "Superpixels and Polygons Using Simple Non-Iterative Clustering", R.
 Achanta and S. Süsstrunk, CVPR 2017.
+
+## See also
+
+Other OBIA:
+[`sits_segment()`](https://e-sensing.github.io/sits/reference/sits_segment.md),
+[`sits_slic()`](https://e-sensing.github.io/sits/reference/sits_slic.md)
 
 ## Author
 
@@ -92,6 +104,7 @@ if (sits_run_examples()) {
     # label the probability segments
     seg_label <- sits_label_classification(
         cube = seg_probs,
+        label_method = "mean",
         output_dir = tempdir(),
         version = "snic-demo"
     )

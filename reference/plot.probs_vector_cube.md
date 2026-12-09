@@ -4,8 +4,7 @@ Plots a probability vector cube, which result from first running a
 segmentation
 [`sits_segment`](https://e-sensing.github.io/sits/reference/sits_segment.md)
 and then running a machine learning classification model. The result is
-a set of polygons, each with an assigned probability of belonging to a
-specific class.
+a probability raster overlaid with segment vector boundaries.
 
 ## Usage
 
@@ -19,8 +18,13 @@ plot(
   labels = NULL,
   palette = "YlGn",
   rev = FALSE,
+  quantile = NULL,
   scale = 1,
-  legend_position = "outside"
+  max_cog_size = 512L,
+  seg_color = "black",
+  line_width = 0.5,
+  legend_position = "outside",
+  legend_title = "probs"
 )
 ```
 
@@ -55,17 +59,38 @@ plot(
 
   Reverse order of colors in palette?
 
+- quantile:
+
+  Minimum quantile to plot
+
 - scale:
 
   Scale to plot map (0.4 to 1.0)
+
+- max_cog_size:
+
+  Maximum size of COG overviews (lines or columns)
+
+- seg_color:
+
+  Color for segment borders (default = "black")
+
+- line_width:
+
+  Line width for segment borders (default = 0.5)
 
 - legend_position:
 
   Where to place the legend (default = "outside")
 
+- legend_title:
+
+  Title of legend (default = "probs")
+
 ## Value
 
-A plot containing probabilities associated to each class for each pixel.
+A plot containing probabilities associated to each class with segment
+overlay.
 
 ## Note
 
@@ -73,6 +98,8 @@ To see which color palettes are supported, please run
 cols4all::c4a_gui(). To define a `roi` use one of:
 
 - A path to a shapefile with polygons;
+
+- A path to a single-layer geopackage file ("gpkg") with polygons;
 
 - A `sfc` or `sf` object from `sf` package;
 
@@ -118,7 +145,7 @@ if (sits_run_examples()) {
         ml_model = rfor_model,
         output_dir = tempdir()
     )
-    # plot the resulting probability cube
+    # plot the resulting probability cube with segment overlay
     plot(probs_vector_cube)
 }
 ```

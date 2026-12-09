@@ -3,7 +3,14 @@
 Takes a set of classified raster layers with probabilities, whose
 metadata is created by
 [`sits_cube`](https://e-sensing.github.io/sits/reference/sits_cube.md),
-and applies a Bayesian smoothing function.
+and applies a Bayesian smoothing function. For raster cubes, the default
+backend delegates each processing block to torch tensor operations
+whenever torch and its native dependencies are functional. The torch
+backend works on CPU, CUDA, or MPS. If it is unavailable, the function
+falls back to the original C++ implementation. Set the environment
+variable `SITS_SMOOTH_FORCE_CPP=TRUE` to use the C++ backend regardless
+of torch availability. Both backends implement the same spatial Bayesian
+smoothing algorithm.
 
 ## Usage
 
@@ -26,7 +33,17 @@ sits_smooth(
 )
 
 # S3 method for class 'probs_vector_cube'
-sits_smooth(cube, ...)
+sits_smooth(
+  cube,
+  ...,
+  neigh_fraction = 0.5,
+  smoothness = 20,
+  memsize = 4L,
+  multicores = 2L,
+  output_dir,
+  version = "v1",
+  progress = TRUE
+)
 
 # S3 method for class 'raster_cube'
 sits_smooth(cube, ...)
@@ -50,12 +67,12 @@ sits_smooth(cube, ...)
 
 - window_size:
 
-  Size of the neighborhood (integer, min = 3, max = 21)
+  Size of the neighborhood (integer, min = 5, max = 21, must be odd).
 
 - neigh_fraction:
 
-  Fraction of neighbors with high probabilities to be used in Bayesian
-  inference. (numeric, min = 0.1, max = 1.0)
+  Fraction of neighbors with high probabilities used in Bayesian
+  inference (numeric, min = 0.1, max = 1.0).
 
 - smoothness:
 
@@ -64,34 +81,32 @@ sits_smooth(cube, ...)
 
 - exclusion_mask:
 
-  Areas to be excluded from the classification process. It can be
-  defined as a sf object or a shapefile.
+  Areas to exclude from smoothing. It can be an `sf` object or a path to
+  a shapefile.
 
 - memsize:
 
-  Memory available for classification in GB (integer, min = 1, max =
-  16384).
+  Memory available for processing in GB (integer, min = 1, max = 16384).
 
 - multicores:
 
-  Number of cores to be used for classification (integer, min = 1, max =
-  2048).
+  Number of cores to use for processing (integer, min = 1, max = 2048).
 
 - output_dir:
 
-  Valid directory for output file. (character vector of length 1).
+  Valid directory for output files (character vector of length 1).
 
 - version:
 
-  Version of the output (character vector of length 1).
+  Version string for output files (character vector of length 1).
 
 - progress:
 
-  Check progress bar?
+  Show a progress bar? (logical)
 
 ## Value
 
-A data cube.
+A probability data cube of the same class as the input.
 
 ## Note
 
@@ -141,6 +156,13 @@ using `sits_smooth` reduces salt-and-pepper and border effects. By
 minimizing noise, `sits_smooth` brings a significant gain in the overall
 accuracy and interpretability of the final output.
 
+When applied to a `probs_cube`, `sits_smooth` uses a spatial window
+defined by the `window_size` parameter to identify neighboring pixels.
+When applied to a `probs_vector_cube`, the function uses segments to
+define neighbors. All pixels within a segment are considered neighbors.
+Together with `neigh_fraction`, this determines the fraction of pixels
+overlapped by the segment that are used in the smoothing process.
+
 ## References
 
 Gilberto Camara, Renato Assunção, Alexandre Carvalho, Rolf Simões,
@@ -149,11 +171,27 @@ Dal’Asta, “Bayesian inference for post-processing of remote sensing
 image classification”. Remote Sensing, 16(23), 4572, 2024.
 [doi:10.3390/rs16234572](https://doi.org/10.3390/rs16234572) .
 
+## See also
+
+Other classification:
+[`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md),
+[`sits_clean()`](https://e-sensing.github.io/sits/reference/sits_clean.md),
+[`sits_combine_predictions()`](https://e-sensing.github.io/sits/reference/sits_combine_predictions.md),
+[`sits_get_class()`](https://e-sensing.github.io/sits/reference/sits_get_class.md),
+[`sits_get_probs()`](https://e-sensing.github.io/sits/reference/sits_get_probs.md),
+[`sits_label_classification()`](https://e-sensing.github.io/sits/reference/sits_label_classification.md),
+[`sits_reclassify()`](https://e-sensing.github.io/sits/reference/sits_reclassify.md),
+[`sits_show_prediction()`](https://e-sensing.github.io/sits/reference/sits_show_prediction.md),
+[`sits_uncertainty()`](https://e-sensing.github.io/sits/reference/sits_uncertainty.md),
+[`sits_variance()`](https://e-sensing.github.io/sits/reference/sits_variance.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>
 
 Rolf Simoes, <rolfsimoes@gmail.com>
+
+Alexandre Assuncao, <alexcarssuncao@gmail.com>
 
 ## Examples
 

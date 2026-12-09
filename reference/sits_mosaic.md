@@ -67,6 +67,8 @@ To define a `roi` use one of:
 
 - A path to a shapefile with polygons;
 
+- A path to a single-layer geopackage file ("gpkg") with polygons;
+
 - A `sfc` or `sf` object from `sf` package;
 
 - A `SpatExtent` object from `terra` package;
@@ -79,6 +81,18 @@ To define a `roi` use one of:
 
 The user should specify the CRS of the mosaic. We use "EPSG:3857"
 (Pseudo-Mercator) as the default.
+
+## See also
+
+Other data cube management:
+[`sits_add_base_cube()`](https://e-sensing.github.io/sits/reference/sits_add_base_cube.md),
+[`sits_cube()`](https://e-sensing.github.io/sits/reference/sits_cube.md),
+[`sits_cube_copy()`](https://e-sensing.github.io/sits/reference/sits_cube_copy.md),
+[`sits_cube_replace_path()`](https://e-sensing.github.io/sits/reference/sits_cube_replace_path.md),
+[`sits_merge()`](https://e-sensing.github.io/sits/reference/sits_merge.md),
+[`sits_regularize()`](https://e-sensing.github.io/sits/reference/sits_regularize.md),
+[`sits_roi_to_tiles()`](https://e-sensing.github.io/sits/reference/sits_roi_to_tiles.md),
+[`sits_tiles_to_roi()`](https://e-sensing.github.io/sits/reference/sits_tiles_to_roi.md)
 
 ## Author
 

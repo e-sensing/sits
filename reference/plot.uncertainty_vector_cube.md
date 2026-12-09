@@ -14,6 +14,11 @@ plot(
   palette = "RdYlGn",
   rev = TRUE,
   scale = 1,
+  first_quantile = 0.05,
+  last_quantile = 0.95,
+  max_cog_size = 1024L,
+  seg_color = "black",
+  line_width = 0.5,
   legend_position = "inside"
 )
 ```
@@ -49,6 +54,26 @@ plot(
 
   Scale to plot map (0.4 to 1.0)
 
+- first_quantile:
+
+  First quantile for scaling (default: 0.02)
+
+- last_quantile:
+
+  Last quantile for scaling (default: 0.98)
+
+- max_cog_size:
+
+  Maximum COG (Cloud Optimized GeoTIFF) size in pixels
+
+- seg_color:
+
+  Segment color
+
+- line_width:
+
+  Segment line width
+
 - legend_position:
 
   Where to place the legend (default = "inside")
@@ -63,6 +88,8 @@ To see which color palettes are supported, please run
 cols4all::c4a_gui(). To define a `roi` use one of:
 
 - A path to a shapefile with polygons;
+
+- A path to a single-layer geopackage file ("gpkg") with polygons;
 
 - A `sfc` or `sf` object from `sf` package;
 

@@ -55,6 +55,19 @@ variables and the challenge of assessing them", Nature Communications
 [doi:10.1038/s41467-022-29838-9](https://doi.org/10.1038/s41467-022-29838-9)
 .
 
+## See also
+
+Other training data:
+[`sits_confidence_sampling()`](https://e-sensing.github.io/sits/reference/sits_confidence_sampling.md),
+[`sits_get_data()`](https://e-sensing.github.io/sits/reference/sits_get_data.md),
+[`sits_patterns()`](https://e-sensing.github.io/sits/reference/sits_patterns.md),
+[`sits_random_sampling()`](https://e-sensing.github.io/sits/reference/sits_random_sampling.md),
+[`sits_reduce_imbalance()`](https://e-sensing.github.io/sits/reference/sits_reduce_imbalance.md),
+[`sits_sample()`](https://e-sensing.github.io/sits/reference/sits_sample.md),
+[`sits_sampling_design()`](https://e-sensing.github.io/sits/reference/sits_sampling_design.md),
+[`sits_stratified_sampling()`](https://e-sensing.github.io/sits/reference/sits_stratified_sampling.md),
+[`sits_uncertainty_sampling()`](https://e-sensing.github.io/sits/reference/sits_uncertainty_sampling.md)
+
 ## Author
 
 Alber Sanchez, <alber.ipia@inpe.br>

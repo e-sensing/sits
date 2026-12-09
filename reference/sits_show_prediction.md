@@ -19,6 +19,20 @@ sits_show_prediction(class)
 
 Tibble with the columns "from", "to", "class"
 
+## See also
+
+Other classification:
+[`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md),
+[`sits_clean()`](https://e-sensing.github.io/sits/reference/sits_clean.md),
+[`sits_combine_predictions()`](https://e-sensing.github.io/sits/reference/sits_combine_predictions.md),
+[`sits_get_class()`](https://e-sensing.github.io/sits/reference/sits_get_class.md),
+[`sits_get_probs()`](https://e-sensing.github.io/sits/reference/sits_get_probs.md),
+[`sits_label_classification()`](https://e-sensing.github.io/sits/reference/sits_label_classification.md),
+[`sits_reclassify()`](https://e-sensing.github.io/sits/reference/sits_reclassify.md),
+[`sits_smooth()`](https://e-sensing.github.io/sits/reference/sits_smooth.md),
+[`sits_uncertainty()`](https://e-sensing.github.io/sits/reference/sits_uncertainty.md),
+[`sits_variance()`](https://e-sensing.github.io/sits/reference/sits_variance.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>

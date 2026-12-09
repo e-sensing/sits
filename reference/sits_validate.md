@@ -81,6 +81,13 @@ and the `batch_size` parameter should be a small number (we suggest the
 value of 64). Be aware that increasing these parameters may lead to
 memory conflicts.
 
+## See also
+
+Other validation and accuracy:
+[`sits_accuracy()`](https://e-sensing.github.io/sits/reference/sits_accuracy.md),
+[`sits_accuracy_summary()`](https://e-sensing.github.io/sits/reference/sits_accuracy_summary.md),
+[`sits_kfold_validate()`](https://e-sensing.github.io/sits/reference/sits_kfold_validate.md)
+
 ## Author
 
 Rolf Simoes, <rolfsimoes@gmail.com>

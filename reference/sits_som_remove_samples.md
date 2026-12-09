@@ -30,6 +30,16 @@ sits_som_remove_samples(som_map, som_eval, class_cluster, class_remove)
 
 A new set of samples with the desired class neurons remove
 
+## See also
+
+Other clustering and SOM:
+[`sits_cluster_clean()`](https://e-sensing.github.io/sits/reference/sits_cluster_clean.md),
+[`sits_cluster_dendro()`](https://e-sensing.github.io/sits/reference/sits_cluster_dendro.md),
+[`sits_cluster_frequency()`](https://e-sensing.github.io/sits/reference/sits_cluster_frequency.md),
+[`sits_som_clean_samples()`](https://e-sensing.github.io/sits/reference/sits_som_clean_samples.md),
+[`sits_som_evaluate_cluster()`](https://e-sensing.github.io/sits/reference/sits_som_evaluate_cluster.md),
+[`sits_som_map()`](https://e-sensing.github.io/sits/reference/sits_som_map.md)
+
 ## Author
 
 Lorena Alves, <lorena.santos@inpe.br>

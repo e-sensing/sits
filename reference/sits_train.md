@@ -35,7 +35,7 @@ Currently, sits supports the following models:
 ## Usage
 
 ``` r
-sits_train(samples, ml_method = sits_svm())
+sits_train(samples, ml_method = sits_rfor(), threads = NULL)
 ```
 
 ## Arguments
@@ -47,6 +47,11 @@ sits_train(samples, ml_method = sits_svm())
 - ml_method:
 
   Machine learning method.
+
+- threads:
+
+  Number of torch threads for training (integer, or NULL to use the
+  available CPUs). Ignored when torch has no OpenMP (macOS).
 
 ## Value
 
@@ -102,6 +107,13 @@ Nevertheless, users can control all parameters for each model. Novice
 users can rely on the default values, while experienced ones can
 fine-tune deep learning models using
 [`sits_tuning`](https://e-sensing.github.io/sits/reference/sits_tuning.md).
+
+## See also
+
+Other model training:
+[`sits_model_export()`](https://e-sensing.github.io/sits/reference/sits_model_export.md),
+[`sits_tuning()`](https://e-sensing.github.io/sits/reference/sits_tuning.md),
+[`sits_tuning_hparams()`](https://e-sensing.github.io/sits/reference/sits_tuning_hparams.md)
 
 ## Author
 

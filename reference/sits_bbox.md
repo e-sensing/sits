@@ -50,6 +50,15 @@ while each data cubes is associated to a cartographic projection. To
 obtain the bounding box of a data cube in a different projection than
 the original, use the `as_crs` parameter.
 
+## See also
+
+Other metadata:
+[`sits_bands()`](https://e-sensing.github.io/sits/reference/sits_bands.md),
+[`sits_labels()`](https://e-sensing.github.io/sits/reference/sits_labels.md),
+[`sits_labels<-()`](https://e-sensing.github.io/sits/reference/sits_labels-set.md),
+[`sits_labels_summary()`](https://e-sensing.github.io/sits/reference/sits_labels_summary.md),
+[`sits_timeline()`](https://e-sensing.github.io/sits/reference/sits_timeline.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>

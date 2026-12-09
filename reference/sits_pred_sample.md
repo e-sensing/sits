@@ -26,6 +26,15 @@ sits_pred_sample(pred, frac)
 
 A data.frame with the chosen fraction of the X-Y predictors.
 
+## See also
+
+Other predictor helpers:
+[`sits_pred_features()`](https://e-sensing.github.io/sits/reference/sits_pred_features.md),
+[`sits_pred_normalize()`](https://e-sensing.github.io/sits/reference/sits_pred_normalize.md),
+[`sits_pred_references()`](https://e-sensing.github.io/sits/reference/sits_pred_references.md),
+[`sits_predictors()`](https://e-sensing.github.io/sits/reference/sits_predictors.md),
+[`sits_stats()`](https://e-sensing.github.io/sits/reference/sits_stats.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>

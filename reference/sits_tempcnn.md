@@ -100,7 +100,8 @@ sits_tempcnn(
 
 - seed:
 
-  Seed for random values.
+  Integer seed for the random numbers. The same seed gives the same
+  result.
 
 - verbose:
 
@@ -134,6 +135,21 @@ Charlotte Pelletier, Geoffrey Webb and François Petitjean, "Temporal
 Convolutional Neural Network for the Classification of Satellite Image
 Time Series", Remote Sensing, 11,523, 2019.
 [doi:10.3390/rs11050523](https://doi.org/10.3390/rs11050523) .
+
+## See also
+
+Other machine learning:
+[`sits_formula_linear()`](https://e-sensing.github.io/sits/reference/sits_formula_linear.md),
+[`sits_formula_logref()`](https://e-sensing.github.io/sits/reference/sits_formula_logref.md),
+[`sits_lightgbm()`](https://e-sensing.github.io/sits/reference/sits_lightgbm.md),
+[`sits_lighttae()`](https://e-sensing.github.io/sits/reference/sits_lighttae.md),
+[`sits_lstm_fcn()`](https://e-sensing.github.io/sits/reference/sits_lstm_fcn.md),
+[`sits_mlp()`](https://e-sensing.github.io/sits/reference/sits_mlp.md),
+[`sits_resnet()`](https://e-sensing.github.io/sits/reference/sits_resnet.md),
+[`sits_rfor()`](https://e-sensing.github.io/sits/reference/sits_rfor.md),
+[`sits_svm()`](https://e-sensing.github.io/sits/reference/sits_svm.md),
+[`sits_tae()`](https://e-sensing.github.io/sits/reference/sits_tae.md),
+[`sits_xgboost()`](https://e-sensing.github.io/sits/reference/sits_xgboost.md)
 
 ## Author
 

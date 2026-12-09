@@ -22,9 +22,12 @@ sits_uncertainty_sampling(
   uncert_cube,
   n = 100L,
   min_uncert = 0.4,
+  max_uncert = Inf,
   sampling_window = 10L,
   multicores = 2L,
-  memsize = 4L
+  memsize = 4L,
+  progress = FALSE,
+  seed = NULL
 )
 ```
 
@@ -43,6 +46,11 @@ sits_uncertainty_sampling(
 
   Minimum uncertainty value to select a sample.
 
+- max_uncert:
+
+  Maximum uncertainty value to select a sample. Default is Inf (no upper
+  limit).
+
 - sampling_window:
 
   Window size for collecting points (in pixels). The minimum window size
@@ -57,6 +65,15 @@ sits_uncertainty_sampling(
 
   Maximum overall memory (in GB) to run the function.
 
+- progress:
+
+  Whether to show progress bars (TRUE/FALSE).
+
+- seed:
+
+  Integer seed for the random numbers. The same seed gives the same
+  result.
+
 ## Value
 
 A tibble with longitude and latitude in WGS84 with locations which have
@@ -66,6 +83,19 @@ high uncertainty and meet the minimum distance criteria.
 
 Robert Monarch, "Human-in-the-Loop Machine Learning: Active learning and
 annotation for human-centered AI". Manning Publications, 2021.
+
+## See also
+
+Other training data:
+[`sits_confidence_sampling()`](https://e-sensing.github.io/sits/reference/sits_confidence_sampling.md),
+[`sits_geo_dist()`](https://e-sensing.github.io/sits/reference/sits_geo_dist.md),
+[`sits_get_data()`](https://e-sensing.github.io/sits/reference/sits_get_data.md),
+[`sits_patterns()`](https://e-sensing.github.io/sits/reference/sits_patterns.md),
+[`sits_random_sampling()`](https://e-sensing.github.io/sits/reference/sits_random_sampling.md),
+[`sits_reduce_imbalance()`](https://e-sensing.github.io/sits/reference/sits_reduce_imbalance.md),
+[`sits_sample()`](https://e-sensing.github.io/sits/reference/sits_sample.md),
+[`sits_sampling_design()`](https://e-sensing.github.io/sits/reference/sits_sampling_design.md),
+[`sits_stratified_sampling()`](https://e-sensing.github.io/sits/reference/sits_stratified_sampling.md)
 
 ## Author
 

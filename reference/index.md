@@ -28,12 +28,14 @@
   : Plot Segments
 - [`plot(`*`<dem_cube>`*`)`](https://e-sensing.github.io/sits/reference/plot.dem_cube.md)
   : Plot DEM cubes
+- [`plot(`*`<embeddings>`*`)`](https://e-sensing.github.io/sits/reference/plot.embeddings.md)
+  : Plot embeddings produced by a sits encoder
+- [`plot(`*`<embeddings_predicted>`*`)`](https://e-sensing.github.io/sits/reference/plot.embeddings_predicted.md)
+  : Plot embeddings predictions
 - [`plot(`*`<geo_distances>`*`)`](https://e-sensing.github.io/sits/reference/plot.geo_distances.md)
   : Make a kernel density plot of samples distances.
 - [`plot(`*`<patterns>`*`)`](https://e-sensing.github.io/sits/reference/plot.patterns.md)
   : Plot patterns that describe classes
-- [`plot(`*`<predicted>`*`)`](https://e-sensing.github.io/sits/reference/plot.predicted.md)
-  : Plot time series predictions
 - [`plot(`*`<probs_cube>`*`)`](https://e-sensing.github.io/sits/reference/plot.probs_cube.md)
   : Plot probability cubes
 - [`plot(`*`<probs_vector_cube>`*`)`](https://e-sensing.github.io/sits/reference/plot.probs_vector_cube.md)
@@ -50,6 +52,10 @@
   : Plot a dendrogram cluster
 - [`plot(`*`<sits_model>`*`)`](https://e-sensing.github.io/sits/reference/plot.sits_model.md)
   : Message for models whose plots are not available
+- [`plot(`*`<sits_predicted>`*`)`](https://e-sensing.github.io/sits/reference/plot.sits_predicted.md)
+  : Plot time series predictions
+- [`plot(`*`<sits_tsne>`*`)`](https://e-sensing.github.io/sits/reference/plot.sits_tsne.md)
+  : Plot t-SNE results for sits models
 - [`plot(`*`<som_clean_samples>`*`)`](https://e-sensing.github.io/sits/reference/plot.som_clean_samples.md)
   : Plot SOM samples evaluated
 - [`plot(`*`<som_evaluate_cluster>`*`)`](https://e-sensing.github.io/sits/reference/plot.som_evaluate_cluster.md)
@@ -64,10 +70,10 @@
   : Plot uncertainty vector cubes
 - [`plot(`*`<variance_cube>`*`)`](https://e-sensing.github.io/sits/reference/plot.variance_cube.md)
   : Plot variance cubes
+- [`plot(`*`<variance_vector_cube>`*`)`](https://e-sensing.github.io/sits/reference/plot.variance_vector_cube.md)
+  : Plot variance vector cubes
 - [`plot(`*`<vector_cube>`*`)`](https://e-sensing.github.io/sits/reference/plot.vector_cube.md)
   : Plot RGB vector data cubes
-- [`plot(`*`<xgb_model>`*`)`](https://e-sensing.github.io/sits/reference/plot.xgb_model.md)
-  : Plot XGB model
 - [`point_mt_6bands`](https://e-sensing.github.io/sits/reference/point_mt_6bands.md)
   : A time series sample with data from 2000 to 2016
 - [`samples_l8_rondonia_2bands`](https://e-sensing.github.io/sits/reference/samples_l8_rondonia_2bands.md)
@@ -92,6 +98,8 @@
 - [`sits_bands()`](https://e-sensing.github.io/sits/reference/sits_bands.md)
   [`` `sits_bands<-`() ``](https://e-sensing.github.io/sits/reference/sits_bands.md)
   : Get the names of the bands
+- [`sits_barlow_twins()`](https://e-sensing.github.io/sits/reference/sits_barlow_twins.md)
+  : Barlow Twins encoder for image time series
 - [`sits_bbox()`](https://e-sensing.github.io/sits/reference/sits_bbox.md)
   : Get the bounding box of the data
 - [`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md)
@@ -128,8 +136,12 @@
   : Configure parameters for sits package
 - [`sits_config_show()`](https://e-sensing.github.io/sits/reference/sits_config_show.md)
   : Show current sits configuration
+- [`sits_config_to_hf()`](https://e-sensing.github.io/sits/reference/sits_config_to_hf.md)
+  : Describe a collection of sits as a HuggingFace dataset
 - [`sits_config_user_file()`](https://e-sensing.github.io/sits/reference/sits_config_user_file.md)
   : Create a user configuration file.
+- [`sits_contrastive_learning()`](https://e-sensing.github.io/sits/reference/sits_contrastive_learning.md)
+  : Supervised contrastive learning for time series
 - [`sits_cube()`](https://e-sensing.github.io/sits/reference/sits_cube.md)
   : Create data cubes from image collections
 - [`sits_cube(`*`<local_cube>`*`)`](https://e-sensing.github.io/sits/reference/sits_cube.local_cube.md)
@@ -142,14 +154,24 @@
   : Create a vector cube from local files
 - [`sits_cube_copy()`](https://e-sensing.github.io/sits/reference/sits_cube_copy.md)
   : Copy the images of a cube to a local directory
+- [`sits_cube_replace_path()`](https://e-sensing.github.io/sits/reference/sits_cube_replace_path.md)
+  : Replace part of the image file paths of a data cube
+- [`sits_encode()`](https://e-sensing.github.io/sits/reference/sits_encode.md)
+  : Encode time series or data cubes
+- [`sits_encode(`*`<raster_cube>`*`)`](https://e-sensing.github.io/sits/reference/sits_encode.raster_cube.md)
+  : Encode a regular raster cube
+- [`sits_encode(`*`<sits>`*`)`](https://e-sensing.github.io/sits/reference/sits_encode.sits.md)
+  : Encode a set of time series
 - [`sits_factory_function()`](https://e-sensing.github.io/sits/reference/sits_factory_function.md)
   : Create a closure for calling functions with and without data
-- [`sits_filter()`](https://e-sensing.github.io/sits/reference/sits_filter.md)
-  : Filter time series with smoothing filter
 - [`sits_formula_linear()`](https://e-sensing.github.io/sits/reference/sits_formula_linear.md)
   : Define a linear formula for classification models
 - [`sits_formula_logref()`](https://e-sensing.github.io/sits/reference/sits_formula_logref.md)
   : Define a loglinear formula for classification models
+- [`sits_from_hf()`](https://e-sensing.github.io/sits/reference/sits_from_hf.md)
+  : Read data cubes, samples and models shared on HuggingFace
+- [`sits_from_parquet()`](https://e-sensing.github.io/sits/reference/sits_from_parquet.md)
+  : Read a sits tibble from the Parquet format
 - [`sits_geo_dist()`](https://e-sensing.github.io/sits/reference/sits_geo_dist.md)
   : Compute the minimum distances among samples and prediction points.
 - [`sits_get_class()`](https://e-sensing.github.io/sits/reference/sits_get_class.md)
@@ -160,6 +182,8 @@
   : Get time series using CSV files
 - [`sits_get_data(`*`<data.frame>`*`)`](https://e-sensing.github.io/sits/reference/sits_get_data.data.frame.md)
   : Get time series using sits objects
+- [`sits_get_data(`*`<parquet>`*`)`](https://e-sensing.github.io/sits/reference/sits_get_data.parquet.md)
+  : Get time series from a Parquet file of samples
 - [`sits_get_data(`*`<sf>`*`)`](https://e-sensing.github.io/sits/reference/sits_get_data.sf.md)
   : Get time series using sf objects
 - [`sits_get_data(`*`<shp>`*`)`](https://e-sensing.github.io/sits/reference/sits_get_data.shp.md)
@@ -168,22 +192,16 @@
   : Get time series using sits objects
 - [`sits_get_probs()`](https://e-sensing.github.io/sits/reference/sits_get_probs.md)
   : Get values from probability maps
-- [`sits_impute()`](https://e-sensing.github.io/sits/reference/sits_impute.md)
-  : Replace NA values in time series with imputation function
 - [`sits_kfold_validate()`](https://e-sensing.github.io/sits/reference/sits_kfold_validate.md)
   : Cross-validate time series samples
 - [`sits_label_classification()`](https://e-sensing.github.io/sits/reference/sits_label_classification.md)
   : Build a labelled image from a probability cube
 - [`` `sits_labels<-`( ``*`<class_cube>`*`)`](https://e-sensing.github.io/sits/reference/sits_labels-set-.class_cube.md)
   : Change the labels of a classified raster cube
-- [`` `sits_labels<-`( ``*`<class_vector_cube>`*`)`](https://e-sensing.github.io/sits/reference/sits_labels-set-.class_vector_cube.md)
-  : Change the labels of a class vector data cube
 - [`` `sits_labels<-`( ``*`<default>`*`)`](https://e-sensing.github.io/sits/reference/sits_labels-set-.default.md)
   : Change the labels of other data structures
 - [`` `sits_labels<-`( ``*`<probs_cube>`*`)`](https://e-sensing.github.io/sits/reference/sits_labels-set-.probs_cube.md)
   : Change the labels of a probs raster cube
-- [`` `sits_labels<-`( ``*`<probs_vector_cube>`*`)`](https://e-sensing.github.io/sits/reference/sits_labels-set-.probs_vector_cube.md)
-  : Change the labels of a probs vector data cube
 - [`` `sits_labels<-`( ``*`<sits>`*`)`](https://e-sensing.github.io/sits/reference/sits_labels-set-.sits.md)
   : Change the labels of a set of time series
 - [`` `sits_labels<-`() ``](https://e-sensing.github.io/sits/reference/sits_labels-set.md)
@@ -202,8 +220,6 @@
   : Train a Long Short Term Memory Fully Convolutional Network
 - [`sits_merge()`](https://e-sensing.github.io/sits/reference/sits_merge.md)
   : Merge two data sets (time series or cubes)
-- [`sits_mgrs_to_roi()`](https://e-sensing.github.io/sits/reference/sits_mgrs_to_roi.md)
-  : Convert MGRS tile information to ROI in WGS84
 - [`sits_mixture_model()`](https://e-sensing.github.io/sits/reference/sits_mixture_model.md)
   : Multiple endmember spectral mixture analysis
 - [`sits_mlp()`](https://e-sensing.github.io/sits/reference/sits_mlp.md)
@@ -212,8 +228,12 @@
   : Export classification models
 - [`sits_mosaic()`](https://e-sensing.github.io/sits/reference/sits_mosaic.md)
   : Mosaic classified cubes
+- [`sits_parallel()`](https://e-sensing.github.io/sits/reference/sits_parallel.md)
+  : Configure or query sits parallel processing
 - [`sits_patterns()`](https://e-sensing.github.io/sits/reference/sits_patterns.md)
   : Find temporal patterns associated to a set of time series
+- [`sits_pre_train()`](https://e-sensing.github.io/sits/reference/sits_pre_train.md)
+  : Pre-train deep learning models for sits
 - [`sits_pred_features()`](https://e-sensing.github.io/sits/reference/sits_pred_features.md)
   : Obtain numerical values of predictors for time series samples
 - [`sits_pred_normalize()`](https://e-sensing.github.io/sits/reference/sits_pred_normalize.md)
@@ -224,6 +244,8 @@
   : Obtain a fraction of the predictors data frame
 - [`sits_predictors()`](https://e-sensing.github.io/sits/reference/sits_predictors.md)
   : Obtain predictors for time series samples
+- [`sits_random_sampling()`](https://e-sensing.github.io/sits/reference/sits_random_sampling.md)
+  : Sampling random points in a data cube
 - [`sits_reclassify()`](https://e-sensing.github.io/sits/reference/sits_reclassify.md)
   : Reclassify a classified cube
 - [`sits_reduce()`](https://e-sensing.github.io/sits/reference/sits_reduce.md)
@@ -236,8 +258,6 @@
   : Train ResNet classification models
 - [`sits_rfor()`](https://e-sensing.github.io/sits/reference/sits_rfor.md)
   : Train random forest models
-- [`sits_roi_to_mgrs()`](https://e-sensing.github.io/sits/reference/sits_roi_to_mgrs.md)
-  : Given a ROI, find MGRS tiles intersecting it.
 - [`sits_roi_to_tiles()`](https://e-sensing.github.io/sits/reference/sits_roi_to_tiles.md)
   : Find tiles of a given ROI and Grid System
 - [`sits_run_examples()`](https://e-sensing.github.io/sits/reference/sits_run_examples.md)
@@ -245,15 +265,17 @@
 - [`sits_run_tests()`](https://e-sensing.github.io/sits/reference/sits_run_tests.md)
   : Informs if sits tests should run
 - [`sits_sample()`](https://e-sensing.github.io/sits/reference/sits_sample.md)
-  : Sample a percentage of a time series
+  : Sample a time series
 - [`sits_sampling_design()`](https://e-sensing.github.io/sits/reference/sits_sampling_design.md)
   : Allocation of sample size to strata
+- [`sits_sankey()`](https://e-sensing.github.io/sits/reference/sits_sankey.md)
+  : Plot class trajectories from multi-temporal classified cubes
 - [`sits_segment()`](https://e-sensing.github.io/sits/reference/sits_segment.md)
   : Segment an image
 - [`sits_select()`](https://e-sensing.github.io/sits/reference/sits_select.md)
   : Filter a data set (tibble or cube) for bands, tiles, and dates
-- [`sits_sgolay()`](https://e-sensing.github.io/sits/reference/sits_sgolay.md)
-  : Filter time series with Savitzky-Golay filter
+- [`sits_sf_to_tibble()`](https://e-sensing.github.io/sits/reference/sits_sf_to_tibble.md)
+  : Convert an sf POINT object to a sits tibble
 - [`sits_slic()`](https://e-sensing.github.io/sits/reference/sits_slic.md)
   : Segment an image using SLIC
 - [`sits_smooth()`](https://e-sensing.github.io/sits/reference/sits_smooth.md)
@@ -268,10 +290,20 @@
   : Build a SOM for quality analysis of time series samples
 - [`sits_som_remove_samples()`](https://e-sensing.github.io/sits/reference/sits_som_remove_samples.md)
   : Evaluate cluster
+- [`sits_ssl_barlow_twins()`](https://e-sensing.github.io/sits/reference/sits_ssl_barlow_twins.md)
+  : Self-supervised Barlow Twins pre-training with resampling
+  augmentation
+- [`sits_ssl_lejepa()`](https://e-sensing.github.io/sits/reference/sits_ssl_lejepa.md)
+  : Self-supervised LeJEPA pre-training with resampling augmentation
+- [`sits_ssl_mae()`](https://e-sensing.github.io/sits/reference/sits_ssl_mae.md)
+  : Pre-train a Masked Autoencoder for self-supervised learning of time
+  series
+- [`sits_ssl_vicreg()`](https://e-sensing.github.io/sits/reference/sits_ssl_vicreg.md)
+  : Self-supervised VICReg pre-training with time-warping augmentation
 - [`sits_stats()`](https://e-sensing.github.io/sits/reference/sits_stats.md)
   : Obtain statistics for all sample bands
 - [`sits_stratified_sampling()`](https://e-sensing.github.io/sits/reference/sits_stratified_sampling.md)
-  : Allocation of sample size to strata
+  : Retrieval of sample locations by strata for a classified cube
 - [`sits_svm()`](https://e-sensing.github.io/sits/reference/sits_svm.md)
   : Train support vector machine models
 - [`sits_tae()`](https://e-sensing.github.io/sits/reference/sits_tae.md)
@@ -281,13 +313,17 @@
 - [`sits_texture()`](https://e-sensing.github.io/sits/reference/sits_texture.md)
   : Apply a set of texture measures on a data cube.
 - [`sits_tiles_to_roi()`](https://e-sensing.github.io/sits/reference/sits_tiles_to_roi.md)
-  : Convert MGRS tile information to ROI in WGS84
+  : Convert tile information to ROI in WGS84
 - [`sits_timeline()`](https://e-sensing.github.io/sits/reference/sits_timeline.md)
   : Get timeline of a cube or a set of time series
 - [`sits_timeseries_to_csv()`](https://e-sensing.github.io/sits/reference/sits_timeseries_to_csv.md)
   : Export a a full sits tibble to the CSV format
 - [`sits_to_csv()`](https://e-sensing.github.io/sits/reference/sits_to_csv.md)
   : Export a sits tibble metadata to the CSV format
+- [`sits_to_hf()`](https://e-sensing.github.io/sits/reference/sits_to_hf.md)
+  : Describe a data cube as a HuggingFace dataset
+- [`sits_to_parquet()`](https://e-sensing.github.io/sits/reference/sits_to_parquet.md)
+  : Export a sits tibble to the Parquet format
 - [`sits_to_xlsx()`](https://e-sensing.github.io/sits/reference/sits_to_xlsx.md)
   : Save accuracy assessments as Excel files
 - [`sits_train()`](https://e-sensing.github.io/sits/reference/sits_train.md)
@@ -306,8 +342,6 @@
   : Calculate the variance of a probability cube
 - [`sits_view()`](https://e-sensing.github.io/sits/reference/sits_view.md)
   : View data cubes and samples in leaflet
-- [`sits_whittaker()`](https://e-sensing.github.io/sits/reference/sits_whittaker.md)
-  : Filter time series with whittaker filter
 - [`sits_xgboost()`](https://e-sensing.github.io/sits/reference/sits_xgboost.md)
   : Train extreme gradient boosting models
 - [`summary(`*`<class_cube>`*`)`](https://e-sensing.github.io/sits/reference/summary.class_cube.md)

@@ -67,7 +67,9 @@ sits_confidence_sampling(
 
 - memsize:
 
-  Maximum overall memory (in GB) to run the function.
+  Maximum overall memory (in GB) to run the function. The tiles are cut
+  in chunks of about 1024 pixels on a side, so the result does not
+  depend on `memsize`; a large `sampling_window` needs more memory.
 
 - progress:
 
@@ -77,6 +79,19 @@ sits_confidence_sampling(
 
 A tibble with longitude and latitude in WGS84 with locations which have
 high uncertainty and meet the minimum distance criteria.
+
+## See also
+
+Other training data:
+[`sits_geo_dist()`](https://e-sensing.github.io/sits/reference/sits_geo_dist.md),
+[`sits_get_data()`](https://e-sensing.github.io/sits/reference/sits_get_data.md),
+[`sits_patterns()`](https://e-sensing.github.io/sits/reference/sits_patterns.md),
+[`sits_random_sampling()`](https://e-sensing.github.io/sits/reference/sits_random_sampling.md),
+[`sits_reduce_imbalance()`](https://e-sensing.github.io/sits/reference/sits_reduce_imbalance.md),
+[`sits_sample()`](https://e-sensing.github.io/sits/reference/sits_sample.md),
+[`sits_sampling_design()`](https://e-sensing.github.io/sits/reference/sits_sampling_design.md),
+[`sits_stratified_sampling()`](https://e-sensing.github.io/sits/reference/sits_stratified_sampling.md),
+[`sits_uncertainty_sampling()`](https://e-sensing.github.io/sits/reference/sits_uncertainty_sampling.md)
 
 ## Author
 

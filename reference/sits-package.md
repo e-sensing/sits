@@ -64,6 +64,8 @@ Useful links:
 
 Authors:
 
+- Gilberto Camara <gilberto.camara.inpe@gmail.com> \[thesis advisor\]
+
 - Rolf Simoes <rolfsimoes@gmail.com>
 
 - Felipe Souza <felipe.carvalho@inpe.br>
@@ -87,6 +89,10 @@ Other contributors:
 
 - Daniel Falbel <dfalbel@gmail.com> \[contributor\]
 
+- Renato Assuncao <assuncaoest@gmail.com> \[contributor\]
+
+- Alexandre Carvalho <ywatacarvalho@gmail.com> \[contributor\]
+
 - Gilberto Queiroz <gilberto.queiroz@inpe.br> \[contributor\]
 
 - Johannes Reiche <johannes.reiche@wur.nl> \[contributor\]
@@ -95,6 +101,6 @@ Other contributors:
 
 - Pedro Brito <pedro_brito1997@hotmail.com> \[contributor\]
 
-- Renato Assuncao <assuncaoest@gmail.com> \[contributor\]
-
 - Ricardo Cartaxo <rcartaxoms@gmail.com> \[contributor\]
+
+- Bianca Zadrozny <biancaz@gmail.com> \[contributor\]

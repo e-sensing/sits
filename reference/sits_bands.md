@@ -48,6 +48,15 @@ sits_bands(x) <- value
 
 A vector with the names of the bands.
 
+## See also
+
+Other metadata:
+[`sits_bbox()`](https://e-sensing.github.io/sits/reference/sits_bbox.md),
+[`sits_labels()`](https://e-sensing.github.io/sits/reference/sits_labels.md),
+[`sits_labels<-()`](https://e-sensing.github.io/sits/reference/sits_labels-set.md),
+[`sits_labels_summary()`](https://e-sensing.github.io/sits/reference/sits_labels_summary.md),
+[`sits_timeline()`](https://e-sensing.github.io/sits/reference/sits_timeline.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>

@@ -53,6 +53,19 @@ Time-Weighted Dynamic Time Warping for Satellite Image Time Series
 Analysis in R. Journal of Statistical Software, 88(5), 1–31.
 [doi:10.18637/jss.v088.i05](https://doi.org/10.18637/jss.v088.i05) .
 
+## See also
+
+Other training data:
+[`sits_confidence_sampling()`](https://e-sensing.github.io/sits/reference/sits_confidence_sampling.md),
+[`sits_geo_dist()`](https://e-sensing.github.io/sits/reference/sits_geo_dist.md),
+[`sits_get_data()`](https://e-sensing.github.io/sits/reference/sits_get_data.md),
+[`sits_random_sampling()`](https://e-sensing.github.io/sits/reference/sits_random_sampling.md),
+[`sits_reduce_imbalance()`](https://e-sensing.github.io/sits/reference/sits_reduce_imbalance.md),
+[`sits_sample()`](https://e-sensing.github.io/sits/reference/sits_sample.md),
+[`sits_sampling_design()`](https://e-sensing.github.io/sits/reference/sits_sampling_design.md),
+[`sits_stratified_sampling()`](https://e-sensing.github.io/sits/reference/sits_stratified_sampling.md),
+[`sits_uncertainty_sampling()`](https://e-sensing.github.io/sits/reference/sits_uncertainty_sampling.md)
+
 ## Author
 
 Victor Maus, <vwmaus1@gmail.com>

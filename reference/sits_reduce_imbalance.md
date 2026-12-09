@@ -13,7 +13,8 @@ sits_reduce_imbalance(
   n_samples_over = 200L,
   n_samples_under = 400L,
   method = "smote",
-  multicores = 2L
+  multicores = 2L,
+  seed = NULL
 )
 ```
 
@@ -40,6 +41,11 @@ sits_reduce_imbalance(
 - multicores:
 
   Number of cores to process the data (default 2).
+
+- seed:
+
+  Integer seed for the random numbers. The same seed gives the same
+  result.
 
 ## Value
 
@@ -82,6 +88,19 @@ series”. ISPRS Journal of Photogrammetry and Remote Sensing, vol. 177,
 pp 75-88, 2021.
 [doi:10.1016/j.isprsjprs.2021.04.014](https://doi.org/10.1016/j.isprsjprs.2021.04.014)
 .
+
+## See also
+
+Other training data:
+[`sits_confidence_sampling()`](https://e-sensing.github.io/sits/reference/sits_confidence_sampling.md),
+[`sits_geo_dist()`](https://e-sensing.github.io/sits/reference/sits_geo_dist.md),
+[`sits_get_data()`](https://e-sensing.github.io/sits/reference/sits_get_data.md),
+[`sits_patterns()`](https://e-sensing.github.io/sits/reference/sits_patterns.md),
+[`sits_random_sampling()`](https://e-sensing.github.io/sits/reference/sits_random_sampling.md),
+[`sits_sample()`](https://e-sensing.github.io/sits/reference/sits_sample.md),
+[`sits_sampling_design()`](https://e-sensing.github.io/sits/reference/sits_sampling_design.md),
+[`sits_stratified_sampling()`](https://e-sensing.github.io/sits/reference/sits_stratified_sampling.md),
+[`sits_uncertainty_sampling()`](https://e-sensing.github.io/sits/reference/sits_uncertainty_sampling.md)
 
 ## Author
 

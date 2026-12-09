@@ -28,9 +28,11 @@ sits_cube(source, collection, ...)
 
 - source:
 
-  Data source: one of `"AWS"`, `"BDC"`, `"CDSE"`, `"DEAFRICA"`,
-  `"DEAUSTRALIA"`, `"HLS"`, `"PLANETSCOPE"`, `"MPC"`, `"SDC"` or
-  `"USGS"`.
+  Data source: one of `"GOOGLE"`, `"AWS"`, `"BDC"`, `"CDSE"`,
+  `"DEAFRICA"`, `"DEAUSTRALIA"`, `"HLS"`, `"MPC"`, `"SDC"`, `"OGH"`,
+  `"PLANET"`, `"TERRASCOPE"`, or `"USGS"`. Data shared on HuggingFace
+  are read with
+  [`sits_from_hf`](https://e-sensing.github.io/sits/reference/sits_from_hf.md).
 
 - collection:
 
@@ -117,6 +119,18 @@ A regular data cube is a data cube where:
 - Each location in a tile is associated a set of multi-band time series.
 
 - For each tile, interval and band, the cube is reduce to a 2D image.
+
+## See also
+
+Other data cube management:
+[`sits_add_base_cube()`](https://e-sensing.github.io/sits/reference/sits_add_base_cube.md),
+[`sits_cube_copy()`](https://e-sensing.github.io/sits/reference/sits_cube_copy.md),
+[`sits_cube_replace_path()`](https://e-sensing.github.io/sits/reference/sits_cube_replace_path.md),
+[`sits_merge()`](https://e-sensing.github.io/sits/reference/sits_merge.md),
+[`sits_mosaic()`](https://e-sensing.github.io/sits/reference/sits_mosaic.md),
+[`sits_regularize()`](https://e-sensing.github.io/sits/reference/sits_regularize.md),
+[`sits_roi_to_tiles()`](https://e-sensing.github.io/sits/reference/sits_roi_to_tiles.md),
+[`sits_tiles_to_roi()`](https://e-sensing.github.io/sits/reference/sits_tiles_to_roi.md)
 
 ## Author
 

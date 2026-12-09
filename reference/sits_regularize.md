@@ -46,21 +46,6 @@ sits_regularize(
   progress = TRUE
 )
 
-# S3 method for class 'combined_cube'
-sits_regularize(
-  cube,
-  ...,
-  period,
-  res,
-  output_dir,
-  grid_system = NULL,
-  roi = NULL,
-  crs = NULL,
-  tiles = NULL,
-  multicores = 2L,
-  progress = TRUE
-)
-
 # S3 method for class 'rainfall_cube'
 sits_regularize(
   cube,
@@ -100,6 +85,22 @@ sits_regularize(
   output_dir,
   timeline = NULL,
   grid_system = "MGRS",
+  roi = NULL,
+  crs = NULL,
+  tiles = NULL,
+  multicores = 2L,
+  progress = TRUE
+)
+
+# S3 method for class '`bdc_cube_landsat-2m`'
+sits_regularize(
+  cube,
+  ...,
+  period,
+  res,
+  output_dir,
+  timeline = NULL,
+  grid_system = "BDC_MD_V2",
   roi = NULL,
   crs = NULL,
   tiles = NULL,
@@ -234,6 +235,8 @@ To define a `roi` use one of:
 
 - A path to a shapefile with polygons;
 
+- A path to a single-layer geopackage file ("gpkg") with polygons;
+
 - A `sfc` or `sf` object from `sf` package;
 
 - A `SpatExtent` object from `terra` package;
@@ -247,9 +250,14 @@ To define a `roi` use one of:
 Defining a region of interest using `SpatExtent` or XY values not in
 WGS84 requires the `crs` parameter to be specified. `sits_regularize()`
 function will crop the images that contain the region of interest().
+NOTE: Make sure to inform `roi` with valid geometries. `sits` will drop
+the use of `roi` if it contains invalid geometries.
 
 The optional `tiles` parameter indicates which tiles of the input cube
-will be used for regularization.
+will be used for regularization. When `grid_system` is informed, `tiles`
+may be combined with `roi` to further restrict which target grid tiles
+are produced (only tiles that both intersect `roi` and are listed in
+`tiles` are kept).
 
 The `grid_system` parameter allows the user to reproject the files to a
 grid system which is different from that used in the ARD image
@@ -263,6 +271,18 @@ Appel, Marius; Pebesma, Edzer. On-demand processing of data cubes from
 satellite image collections with the gdalcubes library. Data, v. 4, n.
 3, p. 92, 2019.
 [doi:10.3390/data4030092](https://doi.org/10.3390/data4030092) .
+
+## See also
+
+Other data cube management:
+[`sits_add_base_cube()`](https://e-sensing.github.io/sits/reference/sits_add_base_cube.md),
+[`sits_cube()`](https://e-sensing.github.io/sits/reference/sits_cube.md),
+[`sits_cube_copy()`](https://e-sensing.github.io/sits/reference/sits_cube_copy.md),
+[`sits_cube_replace_path()`](https://e-sensing.github.io/sits/reference/sits_cube_replace_path.md),
+[`sits_merge()`](https://e-sensing.github.io/sits/reference/sits_merge.md),
+[`sits_mosaic()`](https://e-sensing.github.io/sits/reference/sits_mosaic.md),
+[`sits_roi_to_tiles()`](https://e-sensing.github.io/sits/reference/sits_roi_to_tiles.md),
+[`sits_tiles_to_roi()`](https://e-sensing.github.io/sits/reference/sits_tiles_to_roi.md)
 
 ## Author
 
@@ -278,16 +298,21 @@ if (sits_run_examples()) {
     s2_cube_open <- sits_cube(
         source = "AWS",
         collection = "SENTINEL-2-L2A",
-        tiles = c("20LKP", "20LLP"),
+        tiles = "20LKP",
         bands = c("B8A", "CLOUD"),
         start_date = "2018-10-01",
         end_date = "2018-11-01"
     )
-    # regularize the cube
+    # regularize a small region of the cube
+    roi <- c(
+        "lon_min" = -65.29, "lon_max" = -65.19,
+        "lat_min" = -10.49, "lat_max" = -10.39
+    )
     rg_cube <- sits_regularize(
         cube = s2_cube_open,
         period = "P16D",
         res = 60,
+        roi = roi,
         multicores = 2,
         output_dir = tempdir()
     )
@@ -304,7 +329,7 @@ if (sits_run_examples()) {
         orbit = "descending",
         roi = roi,
         start_date = "2020-06-01",
-        end_date = "2020-09-28"
+        end_date = "2020-07-01"
     )
     # regularize the cube
     rg_cube <- sits_regularize(

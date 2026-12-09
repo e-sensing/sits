@@ -80,6 +80,20 @@ noise which has not been detected by
 [`sits_smooth`](https://e-sensing.github.io/sits/reference/sits_smooth.md).
 It improves the spatial consistency of the classified maps.
 
+## See also
+
+Other classification:
+[`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md),
+[`sits_combine_predictions()`](https://e-sensing.github.io/sits/reference/sits_combine_predictions.md),
+[`sits_get_class()`](https://e-sensing.github.io/sits/reference/sits_get_class.md),
+[`sits_get_probs()`](https://e-sensing.github.io/sits/reference/sits_get_probs.md),
+[`sits_label_classification()`](https://e-sensing.github.io/sits/reference/sits_label_classification.md),
+[`sits_reclassify()`](https://e-sensing.github.io/sits/reference/sits_reclassify.md),
+[`sits_show_prediction()`](https://e-sensing.github.io/sits/reference/sits_show_prediction.md),
+[`sits_smooth()`](https://e-sensing.github.io/sits/reference/sits_smooth.md),
+[`sits_uncertainty()`](https://e-sensing.github.io/sits/reference/sits_uncertainty.md),
+[`sits_variance()`](https://e-sensing.github.io/sits/reference/sits_variance.md)
+
 ## Author
 
 Felipe Carvalho, <felipe.carvalho@inpe.br>

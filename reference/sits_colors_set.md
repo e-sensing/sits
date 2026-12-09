@@ -32,6 +32,16 @@ sits_colors_set(colors, legend = NULL)
 
 A modified sits color table (invisible)
 
+## See also
+
+Other visualization:
+[`sits_colors()`](https://e-sensing.github.io/sits/reference/sits_colors.md),
+[`sits_colors_qgis()`](https://e-sensing.github.io/sits/reference/sits_colors_qgis.md),
+[`sits_colors_reset()`](https://e-sensing.github.io/sits/reference/sits_colors_reset.md),
+[`sits_colors_show()`](https://e-sensing.github.io/sits/reference/sits_colors_show.md),
+[`sits_sankey()`](https://e-sensing.github.io/sits/reference/sits_sankey.md),
+[`sits_view()`](https://e-sensing.github.io/sits/reference/sits_view.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>

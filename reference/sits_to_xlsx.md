@@ -32,6 +32,21 @@ sits_to_xlsx(acc, file)
 
 No return value, called for side effects.
 
+## See also
+
+Other data conversion:
+[`sits_as_sf()`](https://e-sensing.github.io/sits/reference/sits_as_sf.md),
+[`sits_as_stars()`](https://e-sensing.github.io/sits/reference/sits_as_stars.md),
+[`sits_as_terra()`](https://e-sensing.github.io/sits/reference/sits_as_terra.md),
+[`sits_config_to_hf()`](https://e-sensing.github.io/sits/reference/sits_config_to_hf.md),
+[`sits_from_hf()`](https://e-sensing.github.io/sits/reference/sits_from_hf.md),
+[`sits_from_parquet()`](https://e-sensing.github.io/sits/reference/sits_from_parquet.md),
+[`sits_sf_to_tibble()`](https://e-sensing.github.io/sits/reference/sits_sf_to_tibble.md),
+[`sits_timeseries_to_csv()`](https://e-sensing.github.io/sits/reference/sits_timeseries_to_csv.md),
+[`sits_to_csv()`](https://e-sensing.github.io/sits/reference/sits_to_csv.md),
+[`sits_to_hf()`](https://e-sensing.github.io/sits/reference/sits_to_hf.md),
+[`sits_to_parquet()`](https://e-sensing.github.io/sits/reference/sits_to_parquet.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>
@@ -45,22 +60,22 @@ if (sits_run_examples()) {
     # create a list to store the results
     results <- list()
 
-    # accuracy assessment lightTAE
-    acc_ltae <- sits_kfold_validate(samples_modis_ndvi,
+    # accuracy assessment random forest
+    acc_rfor <- sits_kfold_validate(samples_modis_ndvi,
         folds = 5,
         multicores = 1,
-        ml_method = sits_lighttae()
+        ml_method = sits_rfor()
     )
     # use a name
-    acc_ltae$name <- "LightTAE"
+    acc_rfor$name <- "Random Forest"
 
     # put the result in a list
-    results[[length(results) + 1]] <- acc_ltae
+    results[[length(results) + 1]] <- acc_rfor
 
     # save to xlsx file
     sits_to_xlsx(
         results,
-        file = tempfile("accuracy_mato_grosso_dl_", fileext = ".xlsx")
+        file = tempfile("accuracy_mato_grosso_", fileext = ".xlsx")
     )
 }
 ```

@@ -73,6 +73,14 @@ sits_select(data, ...)
 
 Tibble with time series or data cube.
 
+## See also
+
+Other data cube transformation:
+[`sits_apply()`](https://e-sensing.github.io/sits/reference/sits_apply.md),
+[`sits_mixture_model()`](https://e-sensing.github.io/sits/reference/sits_mixture_model.md),
+[`sits_reduce()`](https://e-sensing.github.io/sits/reference/sits_reduce.md),
+[`sits_texture()`](https://e-sensing.github.io/sits/reference/sits_texture.md)
+
 ## Author
 
 Rolf Simoes, <rolfsimoes@gmail.com>

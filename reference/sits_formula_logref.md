@@ -4,8 +4,9 @@ A function to be used as a symbolic description of some fitting models
 such as svm and random forest. This function tells the models to do a
 log transformation of the inputs. The \`predictors_index\` parameter
 informs the positions of \`tb\` fields corresponding to formula
-independent variables. If no value is given, the default is NULL, a
-value indicating that all fields will be used as predictors.
+independent variables. If \`predictors_index\` is NULL, all feature
+columns are used as predictors, that is, all columns except
+\`sample_id\` and \`label\`.
 
 ## Usage
 
@@ -22,6 +23,21 @@ sits_formula_logref(predictors_index = -2L:0L)
 ## Value
 
 A function that computes a valid formula using a log function.
+
+## See also
+
+Other machine learning:
+[`sits_formula_linear()`](https://e-sensing.github.io/sits/reference/sits_formula_linear.md),
+[`sits_lightgbm()`](https://e-sensing.github.io/sits/reference/sits_lightgbm.md),
+[`sits_lighttae()`](https://e-sensing.github.io/sits/reference/sits_lighttae.md),
+[`sits_lstm_fcn()`](https://e-sensing.github.io/sits/reference/sits_lstm_fcn.md),
+[`sits_mlp()`](https://e-sensing.github.io/sits/reference/sits_mlp.md),
+[`sits_resnet()`](https://e-sensing.github.io/sits/reference/sits_resnet.md),
+[`sits_rfor()`](https://e-sensing.github.io/sits/reference/sits_rfor.md),
+[`sits_svm()`](https://e-sensing.github.io/sits/reference/sits_svm.md),
+[`sits_tae()`](https://e-sensing.github.io/sits/reference/sits_tae.md),
+[`sits_tempcnn()`](https://e-sensing.github.io/sits/reference/sits_tempcnn.md),
+[`sits_xgboost()`](https://e-sensing.github.io/sits/reference/sits_xgboost.md)
 
 ## Author
 

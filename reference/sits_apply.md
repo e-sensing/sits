@@ -172,6 +172,14 @@ be saved as FLT4S (signed float) and the values will vary between
 
 - `w_modal()`: returns the modal of the neighborhood's values.
 
+## See also
+
+Other data cube transformation:
+[`sits_mixture_model()`](https://e-sensing.github.io/sits/reference/sits_mixture_model.md),
+[`sits_reduce()`](https://e-sensing.github.io/sits/reference/sits_reduce.md),
+[`sits_select()`](https://e-sensing.github.io/sits/reference/sits_select.md),
+[`sits_texture()`](https://e-sensing.github.io/sits/reference/sits_texture.md)
+
 ## Author
 
 Rolf Simoes, <rolfsimoes@gmail.com>

@@ -23,6 +23,13 @@ sits_model_export(ml_model)
 An R object containing the model in the original format of machine
 learning or deep learning package.
 
+## See also
+
+Other model training:
+[`sits_train()`](https://e-sensing.github.io/sits/reference/sits_train.md),
+[`sits_tuning()`](https://e-sensing.github.io/sits/reference/sits_tuning.md),
+[`sits_tuning_hparams()`](https://e-sensing.github.io/sits/reference/sits_tuning_hparams.md)
+
 ## Author
 
 Rolf Simoes, <rolfsimoes@gmail.com>

@@ -50,7 +50,23 @@ sits_as_terra(cube, tile = cube[1L, ]$tile, ...)
 
 ## Value
 
-An Spatial Raster object from `terra`.
+An SpatRasterDataset object from `terra` in case of a raster cube; a
+SpatRaster otherwise.
+
+## See also
+
+Other data conversion:
+[`sits_as_sf()`](https://e-sensing.github.io/sits/reference/sits_as_sf.md),
+[`sits_as_stars()`](https://e-sensing.github.io/sits/reference/sits_as_stars.md),
+[`sits_config_to_hf()`](https://e-sensing.github.io/sits/reference/sits_config_to_hf.md),
+[`sits_from_hf()`](https://e-sensing.github.io/sits/reference/sits_from_hf.md),
+[`sits_from_parquet()`](https://e-sensing.github.io/sits/reference/sits_from_parquet.md),
+[`sits_sf_to_tibble()`](https://e-sensing.github.io/sits/reference/sits_sf_to_tibble.md),
+[`sits_timeseries_to_csv()`](https://e-sensing.github.io/sits/reference/sits_timeseries_to_csv.md),
+[`sits_to_csv()`](https://e-sensing.github.io/sits/reference/sits_to_csv.md),
+[`sits_to_hf()`](https://e-sensing.github.io/sits/reference/sits_to_hf.md),
+[`sits_to_parquet()`](https://e-sensing.github.io/sits/reference/sits_to_parquet.md),
+[`sits_to_xlsx()`](https://e-sensing.github.io/sits/reference/sits_to_xlsx.md)
 
 ## Author
 

@@ -133,6 +133,14 @@ of providers in sits, refer to the Technical Annex of the `sits` online
 book for guidance on handling such cases
 (e-sensing.github.io/sitsbook/technical-annex.html).
 
+## Author
+
+Rolf Simoes, <rolf.simoes@gmail.com>
+
+Felipe Carlos, <efelipecarlos@gmail.com>
+
+Felipe Souza, <lipecaso@gmail.com>
+
 ## Examples
 
 ``` r

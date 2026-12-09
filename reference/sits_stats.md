@@ -24,6 +24,15 @@ sits_stats(samples)
 
 A list with the 2 training data.
 
+## See also
+
+Other predictor helpers:
+[`sits_pred_features()`](https://e-sensing.github.io/sits/reference/sits_pred_features.md),
+[`sits_pred_normalize()`](https://e-sensing.github.io/sits/reference/sits_pred_normalize.md),
+[`sits_pred_references()`](https://e-sensing.github.io/sits/reference/sits_pred_references.md),
+[`sits_pred_sample()`](https://e-sensing.github.io/sits/reference/sits_pred_sample.md),
+[`sits_predictors()`](https://e-sensing.github.io/sits/reference/sits_predictors.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>

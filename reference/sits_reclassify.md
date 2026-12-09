@@ -1,8 +1,14 @@
 # Reclassify a classified cube
 
-Apply a set of named expressions to reclassify a classified image. The
-expressions should use character values to refer to labels in logical
-expressions.
+Reclassify a classification cube using a set of named expressions.
+
+For cubes of class `"class_cube"`, expressions relabel pixels based on
+logical conditions that may combine information from the classified cube
+and an optional mask cube.
+
+For `"probs_cube"` and `"probs_vector_cube"`, expressions are used to
+group input labels into new labels by aggregating probabilities (summing
+probabilities of the selected input labels).
 
 ## Usage
 
@@ -13,9 +19,22 @@ sits_reclassify(cube, ...)
 sits_reclassify(
   cube,
   ...,
-  mask,
+  mask = NULL,
   rules,
   exclude_mask_na = TRUE,
+  resampling = "near",
+  memsize = 4L,
+  multicores = 2L,
+  output_dir,
+  version = "v1",
+  progress = TRUE
+)
+
+# S3 method for class 'probs_cube'
+sits_reclassify(
+  cube,
+  ...,
+  rules,
   memsize = 4L,
   multicores = 2L,
   output_dir,
@@ -31,34 +50,44 @@ sits_reclassify(cube, ...)
 
 - cube:
 
-  Image cube to be reclassified (class = "class_cube")
+  Image cube to be reclassified (class `"class_cube"`, `"probs_cube"`,
+  or `"probs_vector_cube"`).
 
 - ...:
 
-  Other parameters for specific functions.
+  Other parameters for specific methods.
 
 - mask:
 
   Image cube with additional information to be used in expressions
-  (class = "class_cube").
+  (class `"class_cube"`). Used only for `"class_cube"` reclassification.
 
 - rules:
 
-  Expressions to be evaluated (named list).
+  Expressions to be evaluated (named list). For `"class_cube"`,
+  expressions must evaluate to logical and may refer to `cube` and
+  `mask`. For `"probs_cube"` and `"probs_vector_cube"`, each named rule
+  selects one or more input labels (for example using
+  `cube %in% c(...)`). The probabilities of the selected labels are
+  summed to produce the new label given by the rule name.
 
 - exclude_mask_na:
 
-  Should cube pixels set to NA when NA values are found in mask pixels?
-  (logical, default to TRUE)
+  Should cube pixels be set to `NA` when `NA` values are found in mask
+  pixels? (logical, default TRUE). Used only for `"class_cube"`.
+
+- resampling:
+
+  Method to align `mask` to the grid of `cube`: "near" or "mode"
+  (default "near"). Used only for `"class_cube"`.
 
 - memsize:
 
-  Memory available for classification in GB (integer, min = 1, max =
-  16384).
+  Memory available for processing in GB (integer, min = 1, max = 16384).
 
 - multicores:
 
-  Number of cores to be used for classification (integer, min = 1, max =
+  Number of cores to be used for processing (integer, min = 1, max =
   2048).
 
 - output_dir:
@@ -72,29 +101,41 @@ sits_reclassify(cube, ...)
 
 - progress:
 
-  Set progress bar??
+  Show progress bar? (logical).
 
 ## Value
 
-An object of class "class_cube" (reclassified cube).
+An object of the same type as `cube`: `"class_cube"` for label cubes, or
+`"probs_cube"` and `"probs_vector_cube"` for probability cubes and
+probability vector cubes, respectively.
 
 ## Note
 
-Reclassification of a remote sensing map refers to changing the classes
-assigned to different pixels in the image. Reclassification involves
-assigning new classes to pixels based on additional information from a
-reference map. Users define rules according to the desired outcome.
-These rules are then applied to the classified map to produce a new map
-with updated classes.
+For `"class_cube"`, reclassification changes the class assigned to each
+pixel based on user-defined rules. Users should refer to `cube` and
+`mask` to construct logical expressions. Expressions are evaluated
+sequentially on the original classified values; later rules override
+earlier ones.
 
-`sits_reclassify()` allow any valid R expression to compute/
-reclassification. User should refer to `cube` and `mask` to construct
-logical expressions. Users can use can use any R expression that
-evaluates to logical. `TRUE` values will be relabeled to expression
-name. Updates are done in asynchronous manner, that is, all expressions
-are evaluated using original classified values. Expressions are
-evaluated sequentially and resulting values are assigned to output cube.
-Last expressions has precedence over first ones.
+For `"probs_cube"` and `"probs_vector_cube"`, reclassification is
+intended to group classes by combining probabilities. Each named rule
+defines a new output label. For each pixel, the probabilities of the
+selected input labels are summed and assigned to the corresponding
+output label. Rules are evaluated on the original probability layers.
+
+## See also
+
+Other classification:
+[`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md),
+[`sits_clean()`](https://e-sensing.github.io/sits/reference/sits_clean.md),
+[`sits_combine_predictions()`](https://e-sensing.github.io/sits/reference/sits_combine_predictions.md),
+[`sits_get_class()`](https://e-sensing.github.io/sits/reference/sits_get_class.md),
+[`sits_get_probs()`](https://e-sensing.github.io/sits/reference/sits_get_probs.md),
+[`sits_label_classification()`](https://e-sensing.github.io/sits/reference/sits_label_classification.md),
+[`sits_show_prediction()`](https://e-sensing.github.io/sits/reference/sits_show_prediction.md),
+[`sits_smooth()`](https://e-sensing.github.io/sits/reference/sits_smooth.md),
+[`sits_uncertainty()`](https://e-sensing.github.io/sits/reference/sits_uncertainty.md),
+[`sits_variance()`](https://e-sensing.github.io/sits/reference/sits_variance.md)
 
 ## Author
 
@@ -106,6 +147,39 @@ Gilberto Camara, <gilberto.camara@inpe.br>
 
 ``` r
 if (sits_run_examples()) {
+    # Example for probs_cube: group labels by summing probabilities
+
+    # Train a model
+    rf_model <- sits_train(samples_modis_ndvi, ml_method = sits_rfor)
+
+    # Open a cube
+    data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
+    cube <- sits_cube(
+        source = "BDC",
+        collection = "MOD13Q1-6.1",
+        data_dir = data_dir
+    )
+
+    # Classify cube
+    probs_cube <- sits_classify(
+        data = cube,
+        ml_model = rf_model,
+        output_dir = tempdir(),
+        version = "classify"
+    )
+
+    # Reclassify probs_cube
+    probs_nat_veg <- sits_reclassify(
+        cube = probs_cube,
+        rules = list(
+            "Cerrado" = cube %in% c("Cerrado", "Forest")
+        ),
+        output_dir = tempdir()
+    )
+    plot(probs_nat_veg)
+
+    # Example for label cube: replacement of labels
+
     # Open mask map
     data_dir <- system.file("extdata/raster/prodes", package = "sits")
     prodes2021 <- sits_cube(

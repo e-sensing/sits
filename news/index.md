@@ -1,5 +1,297 @@
 # Changelog
 
+## What’s new in SITS version 2.0.0
+
+CRAN release: 2026-12-07
+
+Version 2.0.0 is a major release. It introduces self-supervised learning
+and embeddings for satellite image time series, a GPU-accelerated
+`torch` classification and encoding pipeline, a raster-first
+object-based (OBIA) workflow, new data sources and collections, and a
+set of breaking changes that remove deprecated functions. The highlights
+below are grouped by theme.
+
+#### Self-supervised learning and embeddings
+
+- Add
+  [`sits_pre_train()`](https://e-sensing.github.io/sits/reference/sits_pre_train.md)
+  to run self-supervised pre-training of deep learning encoders for
+  Earth observation data
+- Add
+  [`sits_encode()`](https://e-sensing.github.io/sits/reference/sits_encode.md)
+  to encode time series or raster data cubes into embeddings using a
+  pre-trained encoder
+- Add
+  [`sits_ssl_vicreg()`](https://e-sensing.github.io/sits/reference/sits_ssl_vicreg.md):
+  self-supervised VICReg pre-training with time-warping augmentation
+- Add
+  [`sits_ssl_mae()`](https://e-sensing.github.io/sits/reference/sits_ssl_mae.md):
+  self-supervised pre-training with a Masked Autoencoder (MAE)
+- Add
+  [`sits_ssl_lejepa()`](https://e-sensing.github.io/sits/reference/sits_ssl_lejepa.md):
+  self-supervised LeJEPA (Lean Joint-Embedding Predictive Architecture)
+  pre-training with resampling augmentation
+- Add
+  [`sits_ssl_barlow_twins()`](https://e-sensing.github.io/sits/reference/sits_ssl_barlow_twins.md):
+  self-supervised Barlow Twins pre-training with resampling augmentation
+- Add
+  [`sits_barlow_twins()`](https://e-sensing.github.io/sits/reference/sits_barlow_twins.md):
+  encoder for image time series trained with the Barlow Twins loss
+- Add
+  [`sits_contrastive_learning()`](https://e-sensing.github.io/sits/reference/sits_contrastive_learning.md):
+  supervised contrastive (SupCon) pre-training of `sits` encoders
+- Add
+  [`plot.embeddings()`](https://e-sensing.github.io/sits/reference/plot.embeddings.md)
+  method with PCA and t-SNE visualization modes
+- Add support for embeddings in SOM (self-organizing maps)
+- Add `embeddings_examples` demo demonstrating the embedding algorithms
+
+#### GPU acceleration and parallel processing
+
+- Add a `torch` dataset/dataloader GPU pipeline for
+  [`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md)
+  and
+  [`sits_encode()`](https://e-sensing.github.io/sits/reference/sits_encode.md)
+  raster workflows, with substantial performance gains.
+- Classify all tiles of a cube on the GPU with one `torch` dataloader,
+  so its workers start once per
+  [`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md)
+  call, and merge each tile as soon as its last block is written.
+- Use `torch` by default in
+  [`sits_smooth()`](https://e-sensing.github.io/sits/reference/sits_smooth.md),
+  with automatic C++ fallback
+- Add `SITS_FORCE_CPU` environment flag to run training, classification
+  and other pipelines on the CPU
+- Add `SITS_DEBUG` environment flag to run every function in the main
+  process
+- Add
+  [`sits_parallel()`](https://e-sensing.github.io/sits/reference/sits_parallel.md)
+  to start, restart, stop, or query a persistent parallel cluster, for
+  large-scale operational use
+- Improve parallel error reporting
+- Skip NA pixels during ML inference in `.classify_tile` for better
+  performance
+- Limit the `torch` threads to the CPUs of the process cgroup, or to the
+  new `threads` argument of
+  [`sits_train()`](https://e-sensing.github.io/sits/reference/sits_train.md),
+  [`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md)
+  and
+  [`sits_encode()`](https://e-sensing.github.io/sits/reference/sits_encode.md);
+  not on macOS, where `torch` has no OpenMP and keeps its first thread
+  count
+- Unify the normalization of the CPU and GPU pipelines; a few GPU
+  probabilities change in the fourth decimal place
+- Run
+  [`sits_texture()`](https://e-sensing.github.io/sits/reference/sits_texture.md)
+  on a CUDA or MPS GPU, with C++ on the CPU
+- Size the workers and blocks of
+  [`sits_texture()`](https://e-sensing.github.io/sits/reference/sits_texture.md)
+  by `memsize` and the new `gpu_memsize`, or set the block with the new
+  `block_size`
+
+#### New classification model
+
+- Add
+  [`sits_lstm_fcn()`](https://e-sensing.github.io/sits/reference/sits_lstm_fcn.md),
+  a Long Short-Term Memory Fully Convolutional Network model
+
+#### Object-based (OBIA) and vector-cube processing
+
+- Implement a raster-based segment classification workflow for OBIA
+- Update
+  [`sits_label_classification()`](https://e-sensing.github.io/sits/reference/sits_label_classification.md)
+  to comply with the new OBIA workflow, including the parameter
+  `label_method` to select a method for finding the class of a segment.
+- Add segment-based Bayesian smoothing for OBIA processing
+- Add segment-based
+  [`sits_variance()`](https://e-sensing.github.io/sits/reference/sits_variance.md)
+  and
+  [`sits_uncertainty()`](https://e-sensing.github.io/sits/reference/sits_uncertainty.md)
+  for vector cubes, with
+  [`plot()`](https://e-sensing.github.io/sits/reference/plot.md) and
+  [`sits_view()`](https://e-sensing.github.io/sits/reference/sits_view.md)
+  methods
+
+#### Reclassification
+
+- Extend
+  [`sits_reclassify()`](https://e-sensing.github.io/sits/reference/sits_reclassify.md)
+  to support probability cubes (`probs_cube`)
+- Add support for multiple masked tiles in
+  [`sits_reclassify()`](https://e-sensing.github.io/sits/reference/sits_reclassify.md)
+- Add a `resampling` argument to
+  [`sits_reclassify()`](https://e-sensing.github.io/sits/reference/sits_reclassify.md)
+  and warp with the exact transformation in `.gdal_merge_into()`
+
+#### Visualization
+
+- Add
+  [`sits_sankey()`](https://e-sensing.github.io/sits/reference/sits_sankey.md)
+  to plot pixel-wise class trajectories from multi-temporal classified
+  cubes as a Sankey (alluvial) diagram
+
+#### New data sources and collections
+
+- Add AlphaEarth (AEF) as a data source
+- Add
+  [`sits_from_hf()`](https://e-sensing.github.io/sits/reference/sits_from_hf.md)
+  to read data cubes, samples and models shared on HuggingFace
+- Add
+  [`sits_to_hf()`](https://e-sensing.github.io/sits/reference/sits_to_hf.md)
+  and
+  [`sits_config_to_hf()`](https://e-sensing.github.io/sits/reference/sits_config_to_hf.md)
+  to prepare collection definition for HuggingFace
+- Add support for the Amazonia-1 and GLAD image collections in the
+  Brazil Data Cube (BDC)
+- Add support for the `SENTINEL-1-GRD` collection in CDSE
+- Add support for a specific regularization strategy for the BDC
+  `LANDSAT-2M` cube
+
+#### Sampling
+
+- Add
+  [`sits_sample()`](https://e-sensing.github.io/sits/reference/sits_sample.md)
+  for sampling from EO data cubes
+- Add `min_samples_class` parameter to
+  [`sits_sample()`](https://e-sensing.github.io/sits/reference/sits_sample.md)
+  to set a minimum number of samples per class, overriding `frac` when
+  it yields fewer samples
+- Add `seed` parameter to
+  [`sits_sample()`](https://e-sensing.github.io/sits/reference/sits_sample.md)
+  for reproducible samples
+- Add point-in-polygon sampling using `terra` and `sf` spatial indexing
+- Add
+  [`sits_sf_to_tibble()`](https://e-sensing.github.io/sits/reference/sits_sf_to_tibble.md)
+  to convert `sf` objects to `sits` tibbles
+- Improve
+  [`sits_stratified_sampling()`](https://e-sensing.github.io/sits/reference/sits_stratified_sampling.md),
+  including vector-cube sampling and label handling
+- Add class weights support in the Random Forest model
+
+#### `sits_merge()` improvements
+
+- Add duplicate band/date conflict detection in
+  [`sits_merge()`](https://e-sensing.github.io/sits/reference/sits_merge.md)
+- Refactor the merge timeline strategy to enforce symmetric interleaving
+- Restrict support to irregular cubes
+- Fix file ids of merged local cubes
+- Make
+  [`sits_merge()`](https://e-sensing.github.io/sits/reference/sits_merge.md)
+  give one result in any order
+- Pair interleaved dates by the earlier date
+- Keep the common tiles, with a warning
+
+#### Random numbers
+
+- Make an integer `seed` give the same result as `set.seed(seed)` before
+  the call
+- Draw random numbers from a L’Ecuyer-CMRG stream per call and a
+  substream per parallel job, so results repeat with `seed` or
+  [`set.seed()`](https://rdrr.io/r/base/Random.html) whatever
+  `multicores` and `memsize`
+- Fix
+  [`sits_stratified_sampling()`](https://e-sensing.github.io/sits/reference/sits_stratified_sampling.md):
+  every chunk of a tile drew the same cell offsets; each chunk now gets
+  its own seed
+- [`sits_stratified_sampling()`](https://e-sensing.github.io/sits/reference/sits_stratified_sampling.md)
+  cuts the tiles in chunks of whole file blocks about 1024 pixels on a
+  side, so its result does not depend on `multicores` and `memsize`
+
+#### Breaking changes and removals
+
+- Remove the time-series filter functions (`sits_filters()`, Whittaker
+  and Savitzky-Golay)
+- Remove the deprecated `sits_impute()`, `sits_mgrs_to_roi()`, and
+  `sits_roi_to_mgrs()` functions
+- Deprecate `distance = "dtw"` in
+  [`sits_som_map()`](https://e-sensing.github.io/sits/reference/sits_som_map.md);
+  the default distance is now `"euclidean"`
+- Add deprecation messages for vector-cube-specific
+  [`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md),
+  labeling, and reclassify S3 methods
+- Remove the `CDSE-OS` source, its `SENTINEL-1-RTC` collection, and the
+  OData API used to access it. Sentinel-1 is now available from `CDSE`
+  through the `SENTINEL-1-GRD` collection. `SENTINEL-1-RTC` remains
+  available in `MPC` and `DEAFRICA`
+
+#### Bug fixes and other improvements
+
+- Fix layer name handling in `sits_summary()`
+- Fix the GDAL version check
+- Add fault tolerance to
+  [`sits_get_data()`](https://e-sensing.github.io/sits/reference/sits_get_data.md)
+- Fix
+  [`sits_cube_copy()`](https://e-sensing.github.io/sits/reference/sits_cube_copy.md)
+  download for Sentinel-1 imagery
+- Fix the `hls_cube` class for HLS cubes from MPC
+- Fix token generation and renewal in
+  [`sits_regularize()`](https://e-sensing.github.io/sits/reference/sits_regularize.md)
+- Replace `Rf_error` with `Rcpp::stop` in C++ code
+- Fix stack call error without `.check_set_caller()`
+- Fix
+  [`sits_formula_linear()`](https://e-sensing.github.io/sits/reference/sits_formula_linear.md)
+  and
+  [`sits_formula_logref()`](https://e-sensing.github.io/sits/reference/sits_formula_logref.md),
+  so that an SVM model no longer keeps its training samples
+- Fix flooded STAC requests to CDSE
+- Fix stale MPC SAS token reaching `gdalwarp` in long-running
+  [`sits_regularize()`](https://e-sensing.github.io/sits/reference/sits_regularize.md)
+  jobs on Sentinel-1 (SAR) cubes
+- Fix
+  [`sits_cube()`](https://e-sensing.github.io/sits/reference/sits_cube.md)
+  for BDC: the personal token comes from `BDC_ACCESS_KEY`; without it, a
+  message is shown until 2027-01-04 and an error from that date
+- Fix the recovery of a dead parallel worker, so that its job runs again
+  on a new worker with the same setup
+- Fix the grid of
+  [`sits_regularize()`](https://e-sensing.github.io/sits/reference/sits_regularize.md):
+  gdalcubes and `gdalwarp` now use cells on multiples of `res`
+- Reduce the size of trained models, which no longer grows with the
+  number of training samples
+- Fix the extent of the files that
+  [`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md)
+  and
+  [`sits_encode()`](https://e-sensing.github.io/sits/reference/sits_encode.md)
+  write on a GPU
+- Fix
+  [`sits_model_export()`](https://e-sensing.github.io/sits/reference/sits_model_export.md)
+  for LightGBM models
+- Stop
+  [`sits_pre_train()`](https://e-sensing.github.io/sits/reference/sits_pre_train.md)
+  when the training set is smaller than `batch_size`
+- Fix
+  [`sits_confidence_sampling()`](https://e-sensing.github.io/sits/reference/sits_confidence_sampling.md):
+  every label took its samples from the probabilities of the first label
+- Fix the warning of
+  [`sits_confidence_sampling()`](https://e-sensing.github.io/sits/reference/sits_confidence_sampling.md),
+  which showed `%s` in place of its values
+- Fix
+  [`sits_cluster_clean()`](https://e-sensing.github.io/sits/reference/sits_cluster_clean.md),
+  which paired clusters with the wrong label when the samples were not
+  sorted
+- Fix
+  [`sits_tuning()`](https://e-sensing.github.io/sits/reference/sits_tuning.md),
+  whose result with a seed changed with `multicores`
+- Make the C++
+  [`sits_texture()`](https://e-sensing.github.io/sits/reference/sits_texture.md)
+  faster and fix its failure for the angle `3*pi/4`
+- Keep
+  [`sits_texture()`](https://e-sensing.github.io/sits/reference/sits_texture.md)
+  inside `memsize`
+- Mirror the tile border of the C++
+  [`sits_smooth()`](https://e-sensing.github.io/sits/reference/sits_smooth.md)
+  as the `torch` one does, so both give the same border pixels
+- Write the bands of
+  [`sits_texture()`](https://e-sensing.github.io/sits/reference/sits_texture.md)
+  with their values, which were read back times 0.0001, and add
+  `min_value` and `max_value` to set its grey levels
+- Show the recovery message of
+  [`sits_apply()`](https://e-sensing.github.io/sits/reference/sits_apply.md)
+  once per call, also when it runs on more than one worker
+- Close the connection that the file check of a remote cube kept, which
+  made R scripts end with status 1 (SIGPIPE), and open again a remote
+  image that failed once
+
 ## What’s new in SITS version 1.5
 
 #### New features in SITS version 1.5.4
@@ -348,7 +640,6 @@
 - Introduced new function `sits_mixture_model` for spectral mixture
   analysis
 - Support for the Swiss Data Cube
-  ([swissdatacube.org](https://www.swissdatacube.org/))
 - Support for mosaic visualization in `sits_view`
 - Introduced new function `sits_as_sf` to convert sits objects to sf
 - Export images as COG in `sits_regularize`
@@ -362,9 +653,7 @@
 #### New features in SITS version 1.0.0
 
 - Available on CRAN.
-- Hotfix to improve
-  [`sits_whittaker()`](https://e-sensing.github.io/sits/reference/sits_whittaker.md)
-  function to process cube.
+- Hotfix to improve `sits_whittaker()` function to process cube.
 - Update documentation to match CRAN standards
 
 ## What’s new in SITS version 0.17

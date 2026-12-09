@@ -14,6 +14,17 @@ sits_config_show()
 
 No return value, called for side effects.
 
+## See also
+
+Other utilities:
+[`sits_config()`](https://e-sensing.github.io/sits/reference/sits_config.md),
+[`sits_config_user_file()`](https://e-sensing.github.io/sits/reference/sits_config_user_file.md),
+[`sits_factory_function()`](https://e-sensing.github.io/sits/reference/sits_factory_function.md),
+[`sits_list_collections()`](https://e-sensing.github.io/sits/reference/sits_list_collections.md),
+[`sits_parallel()`](https://e-sensing.github.io/sits/reference/sits_parallel.md),
+[`sits_run_examples()`](https://e-sensing.github.io/sits/reference/sits_run_examples.md),
+[`sits_run_tests()`](https://e-sensing.github.io/sits/reference/sits_run_tests.md)
+
 ## Examples
 
 ``` r
@@ -21,7 +32,7 @@ sits_config_show()
 #> Data sources and user configurable parameters in sits
 #> 
 #> Data sources available in sits
-#> AWS, BDC, CDSE-OS, CDSE, DCCHILE, DEAFRICA, DEAUSTRALIA, HLS, MPC, OGH, PLANET, SDC, TERRASCOPE, USGS
+#> GOOGLE, AWS, BDC, CDSE, DEAFRICA, DEAUSTRALIA, HLS, MPC, OGH, PLANET, SDC, TERRASCOPE, USGS
 #> 
 #> Use sits_list_collections(<source>) to get info for each source
 #> 
@@ -39,9 +50,6 @@ sits_config_show()
 #> legend_title: values
 #> scale: 1
 #> font_family: sans
-#> 
-#> User configurable parameters for visualisation
-#> []
 #> 
 #> Use sits_config_user_file() to create a user configuration file
 ```

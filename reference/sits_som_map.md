@@ -12,7 +12,7 @@ sits_som_map(
   grid_ydim = 10L,
   alpha = 1,
   rlen = 100L,
-  distance = "dtw",
+  distance = "euclidean",
   som_radius = 2L,
   mode = "online"
 )
@@ -43,8 +43,13 @@ sits_som_map(
 - distance:
 
   The type of similarity measure (distance). The following similarity
-  measurements are supported: `"euclidean"` and `"dtw"`. The default
-  similarity measure is `"dtw"`.
+  measurements are supported: `"euclidean"`, `"dtw"`, and `"cosine"`.
+  The default similarity measure is `"euclidean"`. The `"dtw"` measure
+  is deprecated and will be removed in a future version. For
+  single-timestep samples (e.g. embeddings), all bands are treated as
+  one feature vector. `"dtw"` is not applicable and falls back to
+  `"euclidean"`, while `"cosine"` compares the angle between the full
+  embedding vectors.
 
 - som_radius:
 
@@ -103,8 +108,8 @@ To learn more about the learning algorithms, check the
 function.
 
 The `sits` package implements the `"dtw"` (Dynamic Time Warping)
-similarity measure. The `"euclidean"` similarity measurement come from
-the
+similarity measure, which is deprecated. The `"euclidean"` similarity
+measurement come from the
 [`kohonen::supersom (dist.fcts)`](https://rdrr.io/pkg/kohonen/man/supersom.html)
 function.
 
@@ -116,6 +121,16 @@ time series”. ISPRS Journal of Photogrammetry and Remote Sensing, vol.
 177, pp 75-88, 2021.
 [doi:10.1016/j.isprsjprs.2021.04.014](https://doi.org/10.1016/j.isprsjprs.2021.04.014)
 .
+
+## See also
+
+Other clustering and SOM:
+[`sits_cluster_clean()`](https://e-sensing.github.io/sits/reference/sits_cluster_clean.md),
+[`sits_cluster_dendro()`](https://e-sensing.github.io/sits/reference/sits_cluster_dendro.md),
+[`sits_cluster_frequency()`](https://e-sensing.github.io/sits/reference/sits_cluster_frequency.md),
+[`sits_som_clean_samples()`](https://e-sensing.github.io/sits/reference/sits_som_clean_samples.md),
+[`sits_som_evaluate_cluster()`](https://e-sensing.github.io/sits/reference/sits_som_evaluate_cluster.md),
+[`sits_som_remove_samples()`](https://e-sensing.github.io/sits/reference/sits_som_remove_samples.md)
 
 ## Author
 

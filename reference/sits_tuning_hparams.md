@@ -49,6 +49,13 @@ A list containing the hyper-parameter space to be passed to
 [`sits_tuning()`](https://e-sensing.github.io/sits/reference/sits_tuning.md)'s
 `params` parameter.
 
+## See also
+
+Other model training:
+[`sits_model_export()`](https://e-sensing.github.io/sits/reference/sits_model_export.md),
+[`sits_train()`](https://e-sensing.github.io/sits/reference/sits_train.md),
+[`sits_tuning()`](https://e-sensing.github.io/sits/reference/sits_tuning.md)
+
 ## Examples
 
 ``` r
@@ -59,15 +66,15 @@ if (sits_run_examples()) {
         ml_method = sits_tempcnn(),
         params = sits_tuning_hparams(
             optimizer = choice(
-                torch::optim_adamw,
-                torch::optim_adagrad
+                torch::optim_adam,
+                torch::optim_adamw
             ),
             opt_hparams = list(
                 lr = loguniform(10^-2, 10^-4),
                 weight_decay = loguniform(10^-2, 10^-8)
             )
         ),
-        trials = 20,
+        trials = 4,
         multicores = 2,
         progress = FALSE
     )

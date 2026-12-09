@@ -111,6 +111,14 @@ sentinel-2 images the bands should be in the range 0 to 1. See the
 
 `RStoolbox` R package.
 
+## See also
+
+Other data cube transformation:
+[`sits_apply()`](https://e-sensing.github.io/sits/reference/sits_apply.md),
+[`sits_reduce()`](https://e-sensing.github.io/sits/reference/sits_reduce.md),
+[`sits_select()`](https://e-sensing.github.io/sits/reference/sits_select.md),
+[`sits_texture()`](https://e-sensing.github.io/sits/reference/sits_texture.md)
+
 ## Author
 
 Felipe Carvalho, <felipe.carvalho@inpe.br>
@@ -125,7 +133,7 @@ Rolf Simoes, <rolfsimoes@gmail.com>
 if (sits_run_examples()) {
     # Create a sentinel-2 cube
     s2_cube <- sits_cube(
-        source = "AWS",
+        source = "MPC",
         collection = "SENTINEL-2-L2A",
         tiles = "20LKP",
         bands = c("B02", "B03", "B04", "B8A", "B11", "B12", "CLOUD"),

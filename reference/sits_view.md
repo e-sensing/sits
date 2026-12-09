@@ -39,8 +39,8 @@ sits_view(
   rev = FALSE,
   opacity = 0.85,
   max_cog_size = 2048L,
-  first_quantile = 0.02,
-  last_quantile = 0.98,
+  first_quantile = 0.05,
+  last_quantile = 0.95,
   leaflet_megabytes = 64L,
   add = FALSE
 )
@@ -55,8 +55,8 @@ sits_view(
   rev = FALSE,
   opacity = 0.85,
   max_cog_size = 2048L,
-  first_quantile = 0.02,
-  last_quantile = 0.98,
+  first_quantile = 0.05,
+  last_quantile = 0.95,
   leaflet_megabytes = 64L,
   add = FALSE
 )
@@ -80,14 +80,14 @@ sits_view(
   x,
   ...,
   tiles = x[["tile"]][[1L]],
-  label = x[["labels"]][[1L]][[1L]],
+  labels = NULL,
   legend = NULL,
   palette = "YlGn",
   rev = FALSE,
   opacity = 0.85,
   max_cog_size = 2048L,
-  first_quantile = 0.02,
-  last_quantile = 0.98,
+  first_quantile = 0.05,
+  last_quantile = 0.95,
   leaflet_megabytes = 64L,
   add = FALSE
 )
@@ -96,9 +96,79 @@ sits_view(
 sits_view(
   x,
   ...,
+  band = NULL,
+  red = NULL,
+  green = NULL,
+  blue = NULL,
   tiles = x[["tile"]][[1L]],
+  dates = NULL,
+  palette = "RdYlGn",
+  rev = FALSE,
+  opacity = 0.85,
+  max_cog_size = 2048L,
+  first_quantile = 0.05,
+  last_quantile = 0.95,
+  leaflet_megabytes = 64L,
   seg_color = "yellow",
   line_width = 0.5,
+  add = FALSE
+)
+
+# S3 method for class 'probs_vector_cube'
+sits_view(
+  x,
+  ...,
+  tiles = x[["tile"]][[1L]],
+  labels = NULL,
+  seg_color = "yellow",
+  line_width = 0.2,
+  legend = NULL,
+  palette = "YlGn",
+  rev = FALSE,
+  opacity = 0.85,
+  add = FALSE
+)
+
+# S3 method for class 'uncertainty_vector_cube'
+sits_view(
+  x,
+  ...,
+  tiles = x[["tile"]][[1L]],
+  seg_color = "yellow",
+  line_width = 0.2,
+  legend = NULL,
+  palette = "RdYlGn",
+  opacity = 0.85,
+  add = FALSE
+)
+
+# S3 method for class 'variance_cube'
+sits_view(
+  x,
+  ...,
+  tiles = x[["tile"]][[1L]],
+  labels = NULL,
+  legend = NULL,
+  palette = "YlGnBu",
+  opacity = 0.85,
+  max_cog_size = 2048L,
+  first_quantile = 0.05,
+  last_quantile = 0.95,
+  leaflet_megabytes = 64L,
+  add = FALSE
+)
+
+# S3 method for class 'variance_vector_cube'
+sits_view(
+  x,
+  ...,
+  tiles = x[["tile"]][[1L]],
+  labels = NULL,
+  seg_color = "yellow",
+  line_width = 0.2,
+  legend = NULL,
+  palette = "YlGnBu",
+  opacity = 0.85,
   add = FALSE
 )
 
@@ -203,9 +273,9 @@ sits_view(x, ...)
 
   Version name (to compare different classifications)
 
-- label:
+- labels:
 
-  Label to be plotted (in case of probs cube)
+  Labels to be plotted (in case of probs and variance cubes)
 
 - seg_color:
 
@@ -281,6 +351,16 @@ For all types of data cubes, the following parameters apply:
 
 - add: controls whether a new visualisation will be overlaid on top of
   an existing one. Default is FALSE.
+
+## See also
+
+Other visualization:
+[`sits_colors()`](https://e-sensing.github.io/sits/reference/sits_colors.md),
+[`sits_colors_qgis()`](https://e-sensing.github.io/sits/reference/sits_colors_qgis.md),
+[`sits_colors_reset()`](https://e-sensing.github.io/sits/reference/sits_colors_reset.md),
+[`sits_colors_set()`](https://e-sensing.github.io/sits/reference/sits_colors_set.md),
+[`sits_colors_show()`](https://e-sensing.github.io/sits/reference/sits_colors_show.md),
+[`sits_sankey()`](https://e-sensing.github.io/sits/reference/sits_sankey.md)
 
 ## Author
 

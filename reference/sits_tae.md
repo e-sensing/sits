@@ -83,7 +83,8 @@ sits_tae(
 
 - seed:
 
-  Seed for random values.
+  Integer seed for the random numbers. The same seed gives the same
+  result.
 
 - verbose:
 
@@ -125,6 +126,21 @@ Schneider, Maja; Körner, Marco, "\[Re\] Satellite Image Time Series
 Classification with Pixel-Set Encoders and Temporal Self-Attention."
 ReScience C 7 (2), 2021.
 [doi:10.5281/zenodo.4835356](https://doi.org/10.5281/zenodo.4835356) .
+
+## See also
+
+Other machine learning:
+[`sits_formula_linear()`](https://e-sensing.github.io/sits/reference/sits_formula_linear.md),
+[`sits_formula_logref()`](https://e-sensing.github.io/sits/reference/sits_formula_logref.md),
+[`sits_lightgbm()`](https://e-sensing.github.io/sits/reference/sits_lightgbm.md),
+[`sits_lighttae()`](https://e-sensing.github.io/sits/reference/sits_lighttae.md),
+[`sits_lstm_fcn()`](https://e-sensing.github.io/sits/reference/sits_lstm_fcn.md),
+[`sits_mlp()`](https://e-sensing.github.io/sits/reference/sits_mlp.md),
+[`sits_resnet()`](https://e-sensing.github.io/sits/reference/sits_resnet.md),
+[`sits_rfor()`](https://e-sensing.github.io/sits/reference/sits_rfor.md),
+[`sits_svm()`](https://e-sensing.github.io/sits/reference/sits_svm.md),
+[`sits_tempcnn()`](https://e-sensing.github.io/sits/reference/sits_tempcnn.md),
+[`sits_xgboost()`](https://e-sensing.github.io/sits/reference/sits_xgboost.md)
 
 ## Author
 

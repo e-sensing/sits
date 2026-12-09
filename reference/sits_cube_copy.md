@@ -38,7 +38,7 @@ sits_cube_copy(
       `"lat_max"`) in WGS84;
 
   4.  A named `vector` (`"xmin"`, `"xmax"`, `"ymin"`, `"ymax"`) with XY
-      coordinates in WGS84.
+      coordinates in the projection of the input cube.
 
 - res:
 
@@ -110,6 +110,8 @@ one of:
 
 - A path to a shapefile with polygons;
 
+- A path to a single-layer geopackage file ("gpkg") with polygons;
+
 - A `sfc` or `sf` object from `sf` package;
 
 - A `SpatExtent` object from `terra` package;
@@ -122,6 +124,18 @@ one of:
 
 Defining a region of interest using `SpatExtent` or XY values not in
 WGS84 requires the `crs` parameter to be specified.
+
+## See also
+
+Other data cube management:
+[`sits_add_base_cube()`](https://e-sensing.github.io/sits/reference/sits_add_base_cube.md),
+[`sits_cube()`](https://e-sensing.github.io/sits/reference/sits_cube.md),
+[`sits_cube_replace_path()`](https://e-sensing.github.io/sits/reference/sits_cube_replace_path.md),
+[`sits_merge()`](https://e-sensing.github.io/sits/reference/sits_merge.md),
+[`sits_mosaic()`](https://e-sensing.github.io/sits/reference/sits_mosaic.md),
+[`sits_regularize()`](https://e-sensing.github.io/sits/reference/sits_regularize.md),
+[`sits_roi_to_tiles()`](https://e-sensing.github.io/sits/reference/sits_roi_to_tiles.md),
+[`sits_tiles_to_roi()`](https://e-sensing.github.io/sits/reference/sits_tiles_to_roi.md)
 
 ## Author
 
@@ -137,7 +151,7 @@ if (sits_run_examples()) {
     bdc_cube <- sits_cube(
         source = "BDC",
         collection = "CBERS-WFI-16D",
-        tiles = c("007004", "007005"),
+        tiles = "007005",
         bands = c("B15", "CLOUD"),
         start_date = "2018-01-01",
         end_date = "2018-01-12"
@@ -148,8 +162,8 @@ if (sits_run_examples()) {
         output_dir = tempdir(),
         roi = c(
             lon_min = -46.5,
-            lat_min = -45.5,
-            lon_max = -15.5,
+            lat_min = -15.5,
+            lon_max = -45.5,
             lat_max = -14.6
         ),
         multicores = 2L,

@@ -27,8 +27,8 @@ plot(
   palette = "RdYlGn",
   rev = FALSE,
   scale = 1,
-  first_quantile = 0.02,
-  last_quantile = 0.98,
+  first_quantile = 0.05,
+  last_quantile = 0.95,
   max_cog_size = 1024L,
   legend_position = "inside"
 )
@@ -133,6 +133,8 @@ allow for detailed control over the plot output:
 To define a `roi` use one of:
 
 - A path to a shapefile with polygons;
+
+- A path to a single-layer geopackage file ("gpkg") with polygons;
 
 - A `sfc` or `sf` object from `sf` package;
 

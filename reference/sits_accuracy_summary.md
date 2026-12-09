@@ -23,6 +23,13 @@ sits_accuracy_summary(x, digits = NULL)
 
 Called for side effects.
 
+## See also
+
+Other validation and accuracy:
+[`sits_accuracy()`](https://e-sensing.github.io/sits/reference/sits_accuracy.md),
+[`sits_kfold_validate()`](https://e-sensing.github.io/sits/reference/sits_kfold_validate.md),
+[`sits_validate()`](https://e-sensing.github.io/sits/reference/sits_validate.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>

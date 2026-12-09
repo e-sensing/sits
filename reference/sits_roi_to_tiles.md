@@ -34,6 +34,8 @@ To define a `roi` use one of:
 
 - A path to a shapefile with polygons;
 
+- A path to a single-layer geopackage file ("gpkg") with polygons;
+
 - A `sfc` or `sf` object from `sf` package;
 
 - A `SpatExtent` object from `terra` package;
@@ -52,6 +54,18 @@ grid system which is different from that used in the ARD image
 collection of the could provider. Currently, the package supports the
 use of MGRS grid system and those used by the Brazil Data Cube
 ("BDC_LG_V2" "BDC_MD_V2" "BDC_SM_V2").
+
+## See also
+
+Other data cube management:
+[`sits_add_base_cube()`](https://e-sensing.github.io/sits/reference/sits_add_base_cube.md),
+[`sits_cube()`](https://e-sensing.github.io/sits/reference/sits_cube.md),
+[`sits_cube_copy()`](https://e-sensing.github.io/sits/reference/sits_cube_copy.md),
+[`sits_cube_replace_path()`](https://e-sensing.github.io/sits/reference/sits_cube_replace_path.md),
+[`sits_merge()`](https://e-sensing.github.io/sits/reference/sits_merge.md),
+[`sits_mosaic()`](https://e-sensing.github.io/sits/reference/sits_mosaic.md),
+[`sits_regularize()`](https://e-sensing.github.io/sits/reference/sits_regularize.md),
+[`sits_tiles_to_roi()`](https://e-sensing.github.io/sits/reference/sits_tiles_to_roi.md)
 
 ## Author
 

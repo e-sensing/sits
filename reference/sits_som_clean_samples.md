@@ -57,6 +57,16 @@ probability is \< \`posterior_threshold\`, the sample is tagged as
 samples will be returned using the "keep" parameter, with the following
 options: "clean", "analyze", "remove".
 
+## See also
+
+Other clustering and SOM:
+[`sits_cluster_clean()`](https://e-sensing.github.io/sits/reference/sits_cluster_clean.md),
+[`sits_cluster_dendro()`](https://e-sensing.github.io/sits/reference/sits_cluster_dendro.md),
+[`sits_cluster_frequency()`](https://e-sensing.github.io/sits/reference/sits_cluster_frequency.md),
+[`sits_som_evaluate_cluster()`](https://e-sensing.github.io/sits/reference/sits_som_evaluate_cluster.md),
+[`sits_som_map()`](https://e-sensing.github.io/sits/reference/sits_som_map.md),
+[`sits_som_remove_samples()`](https://e-sensing.github.io/sits/reference/sits_som_remove_samples.md)
+
 ## Author
 
 Lorena Alves, <lorena.santos@inpe.br>

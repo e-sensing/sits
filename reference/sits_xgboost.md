@@ -99,6 +99,21 @@ Please refer to the sits documentation available in
 Tianqi Chen, Carlos Guestrin, "XGBoost : Reliable Large-scale Tree
 Boosting System", SIG KDD 2016.
 
+## See also
+
+Other machine learning:
+[`sits_formula_linear()`](https://e-sensing.github.io/sits/reference/sits_formula_linear.md),
+[`sits_formula_logref()`](https://e-sensing.github.io/sits/reference/sits_formula_logref.md),
+[`sits_lightgbm()`](https://e-sensing.github.io/sits/reference/sits_lightgbm.md),
+[`sits_lighttae()`](https://e-sensing.github.io/sits/reference/sits_lighttae.md),
+[`sits_lstm_fcn()`](https://e-sensing.github.io/sits/reference/sits_lstm_fcn.md),
+[`sits_mlp()`](https://e-sensing.github.io/sits/reference/sits_mlp.md),
+[`sits_resnet()`](https://e-sensing.github.io/sits/reference/sits_resnet.md),
+[`sits_rfor()`](https://e-sensing.github.io/sits/reference/sits_rfor.md),
+[`sits_svm()`](https://e-sensing.github.io/sits/reference/sits_svm.md),
+[`sits_tae()`](https://e-sensing.github.io/sits/reference/sits_tae.md),
+[`sits_tempcnn()`](https://e-sensing.github.io/sits/reference/sits_tempcnn.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>

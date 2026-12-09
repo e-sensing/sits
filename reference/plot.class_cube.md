@@ -84,9 +84,11 @@ allow for detailed control over the plot output:
 
 - `legend_bg_alpha`: legend opacity (default = 0.5)
 
-\#' To define a `roi` use one of:
+To define a `roi` use one of:
 
 - A path to a shapefile with polygons;
+
+- A path to a single-layer geopackage file ("gpkg") with polygons;
 
 - A `sfc` or `sf` object from `sf` package;
 

@@ -55,6 +55,19 @@ C.E., Wulder, M.A. (2014) Good practices for estimating area and
 assessing accuracy of land change. Remote Sensing of Environment, 148,
 pp. 42-57.
 
+## See also
+
+Other training data:
+[`sits_confidence_sampling()`](https://e-sensing.github.io/sits/reference/sits_confidence_sampling.md),
+[`sits_geo_dist()`](https://e-sensing.github.io/sits/reference/sits_geo_dist.md),
+[`sits_get_data()`](https://e-sensing.github.io/sits/reference/sits_get_data.md),
+[`sits_patterns()`](https://e-sensing.github.io/sits/reference/sits_patterns.md),
+[`sits_random_sampling()`](https://e-sensing.github.io/sits/reference/sits_random_sampling.md),
+[`sits_reduce_imbalance()`](https://e-sensing.github.io/sits/reference/sits_reduce_imbalance.md),
+[`sits_sample()`](https://e-sensing.github.io/sits/reference/sits_sample.md),
+[`sits_stratified_sampling()`](https://e-sensing.github.io/sits/reference/sits_stratified_sampling.md),
+[`sits_uncertainty_sampling()`](https://e-sensing.github.io/sits/reference/sits_uncertainty_sampling.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>

@@ -19,6 +19,7 @@ sits_tuning(
   multicores = 2L,
   gpu_memory = 4L,
   batch_size = 2L^gpu_memory,
+  seed = NULL,
   progress = FALSE
 )
 ```
@@ -63,6 +64,11 @@ sits_tuning(
 - batch_size:
 
   Batch size for GPU classification.
+
+- seed:
+
+  Integer seed for the random numbers. The same seed gives the same
+  result.
 
 - progress:
 
@@ -119,6 +125,13 @@ memory conflicts.
 James Bergstra, Yoshua Bengio, "Random Search for Hyper-Parameter
 Optimization". Journal of Machine Learning Research. 13: 281–305, 2012.
 
+## See also
+
+Other model training:
+[`sits_model_export()`](https://e-sensing.github.io/sits/reference/sits_model_export.md),
+[`sits_train()`](https://e-sensing.github.io/sits/reference/sits_train.md),
+[`sits_tuning_hparams()`](https://e-sensing.github.io/sits/reference/sits_tuning_hparams.md)
+
 ## Author
 
 Rolf Simoes, <rolfsimoes@gmail.com>
@@ -133,6 +146,7 @@ if (sits_run_examples()) {
         ml_method = sits_tempcnn(),
         params = sits_tuning_hparams(
             optimizer = choice(
+                torch::optim_adam,
                 torch::optim_adamw
             ),
             opt_hparams = list(
@@ -143,6 +157,7 @@ if (sits_run_examples()) {
         multicores = 2,
         progress = FALSE
     )
+
     # obtain best accuracy, kappa and best_lr
     accuracy <- tuned$accuracy[[1]]
     kappa <- tuned$kappa[[1]]
@@ -159,6 +174,7 @@ if (sits_run_examples()) {
         multicores = 2,
         progress = FALSE
     )
+
     # obtain best accuracy, kappa and best_lr
     rf_accuracy <- rf_tuned$accuracy[[1]]
     rf_kappa <- rf_tuned$kappa[[1]]

@@ -103,7 +103,8 @@ sits_resnet(
 
 - seed:
 
-  Seed for random values.
+  Integer seed for the random numbers. The same seed gives the same
+  result.
 
 - verbose:
 
@@ -122,6 +123,21 @@ review", Data Mining and Knowledge Discovery, 33(4): 917–963, 2019.
 Zhiguang Wang, Weizhong Yan, and Tim Oates, "Time series classification
 from scratch with deep neural networks: A strong baseline", 2017
 International Joint conference on Neural Networks (IJCNN).
+
+## See also
+
+Other machine learning:
+[`sits_formula_linear()`](https://e-sensing.github.io/sits/reference/sits_formula_linear.md),
+[`sits_formula_logref()`](https://e-sensing.github.io/sits/reference/sits_formula_logref.md),
+[`sits_lightgbm()`](https://e-sensing.github.io/sits/reference/sits_lightgbm.md),
+[`sits_lighttae()`](https://e-sensing.github.io/sits/reference/sits_lighttae.md),
+[`sits_lstm_fcn()`](https://e-sensing.github.io/sits/reference/sits_lstm_fcn.md),
+[`sits_mlp()`](https://e-sensing.github.io/sits/reference/sits_mlp.md),
+[`sits_rfor()`](https://e-sensing.github.io/sits/reference/sits_rfor.md),
+[`sits_svm()`](https://e-sensing.github.io/sits/reference/sits_svm.md),
+[`sits_tae()`](https://e-sensing.github.io/sits/reference/sits_tae.md),
+[`sits_tempcnn()`](https://e-sensing.github.io/sits/reference/sits_tempcnn.md),
+[`sits_xgboost()`](https://e-sensing.github.io/sits/reference/sits_xgboost.md)
 
 ## Author
 
@@ -164,7 +180,8 @@ if (sits_run_examples()) {
     plot(bayes_cube)
     # label the probability cube
     label_cube <- sits_label_classification(
-        bayes_cube, output_dir = tempdir()
+        bayes_cube,
+        output_dir = tempdir()
     )
     # plot the labelled cube
     plot(label_cube)

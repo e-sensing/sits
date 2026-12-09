@@ -1,13 +1,18 @@
 # Classify a segmented data cube
 
-This function is called when the input is a vector data cube. Vector
-data cubes are produced when closed regions are obtained from raster
-data cubes using
-[`sits_segment`](https://e-sensing.github.io/sits/reference/sits_segment.md).
-Classification of a vector data cube produces a vector data structure
-with additional columns expressing the class probabilities for each
-segment. Probability cubes for vector data cubes are objects of class
-"probs_vector_cube".
+This function is called when the input is a vector data cube (produced
+by
+[`sits_segment`](https://e-sensing.github.io/sits/reference/sits_segment.md)).
+It follows the standard raster classification workflow: the temporal
+model is applied to produce pixel-level probabilities, and the
+associated vector support (`vector_info`) is preserved in the output.
+The result is a `vector_cube + probs_cube`, which can then be passed to
+[`sits_label_classification`](https://e-sensing.github.io/sits/reference/sits_label_classification.md)
+for segment-based labeling.
+
+Segment-level aggregation is no longer performed by `sits_classify`. Use
+[`sits_label_classification()`](https://e-sensing.github.io/sits/reference/sits_label_classification.md)
+to aggregate pixel probabilities inside segments and assign classes.
 
 ## Usage
 
@@ -18,17 +23,19 @@ sits_classify(
   ml_model,
   ...,
   roi = NULL,
-  filter_fn = NULL,
+  exclusion_mask = NULL,
   impute_fn = impute_linear(),
   start_date = NULL,
   end_date = NULL,
   memsize = 8L,
   multicores = 2L,
+  threads = NULL,
   gpu_memory = 4L,
-  batch_size = 2L^gpu_memory,
+  batch_size = 1000 * gpu_memory,
+  block_size = NULL,
   output_dir,
   version = "v1",
-  n_sam_pol = 15L,
+  n_sam_pol = NULL,
   verbose = FALSE,
   progress = TRUE
 )
@@ -38,7 +45,7 @@ sits_classify(
 
 - data:
 
-  Data cube (tibble of class "raster_cube")
+  Data cube (tibble of class "vector_cube")
 
 - ml_model:
 
@@ -56,10 +63,10 @@ sits_classify(
   vector in WGS 84 with named XY values ("xmin", "xmax", "ymin", "ymax")
   or named lat/long values ("lon_min", "lat_min", "lon_max", "lat_max").
 
-- filter_fn:
+- exclusion_mask:
 
-  Smoothing filter to be applied - optional (closure containing object
-  of class "function").
+  Areas to be excluded from the classification process. It can be
+  defined by a sf object or by a shapefile.
 
 - impute_fn:
 
@@ -83,6 +90,11 @@ sits_classify(
   Number of cores to be used for classification (integer, min = 1, max =
   2048).
 
+- threads:
+
+  Number of torch threads in this process (integer, or NULL to use the
+  available CPUs). Ignored when torch has no OpenMP (macOS).
+
 - gpu_memory:
 
   Memory available in GPU in GB (default = 4)
@@ -90,6 +102,13 @@ sits_classify(
 - batch_size:
 
   Batch size for GPU classification.
+
+- block_size:
+
+  Size of the block read and written by each worker. An named vector
+  with `c(nrows, ncols)`. Default is `NULL`, which computes an optimal
+  block size from `memsize`, `multicores` and the internal block size of
+  the raster files.
 
 - output_dir:
 
@@ -101,8 +120,11 @@ sits_classify(
 
 - n_sam_pol:
 
-  Number of time series per segment to be classified (integer, min = 10,
-  max = 50).
+  Deprecated. Segment-level classification is no longer performed by
+  [`sits_classify()`](https://e-sensing.github.io/sits/reference/sits_classify.md).
+  Use
+  [`sits_label_classification()`](https://e-sensing.github.io/sits/reference/sits_label_classification.md)
+  for segment-based labeling.
 
 - verbose:
 
@@ -114,8 +136,9 @@ sits_classify(
 
 ## Value
 
-Vector data cube with probabilities for each class included in new
-columns of the tibble. (tibble of class "probs_vector_cube").
+Probability cube with associated vector support (tibble of class
+"vector_cube" + "probs_cube"). Contains pixel-level probabilities and
+preserves `vector_info` for segment-based labeling.
 
 ## Note
 
@@ -123,19 +146,18 @@ The `roi` parameter defines a region of interest. Either:
 
 1.  A path to a shapefile with polygons;
 
-2.  An `sf` object with POLYGON or MULTIPOLYGON geometry;
+2.  A path to a single-layer geopackage file ("gpkg") with polygons;
 
-3.  A named XY vector (`xmin`, `xmax`, `ymin`, `ymax`) in WGS84;
+3.  An `sf` object with POLYGON or MULTIPOLYGON geometry;
 
-4.  A name lat/long vector (`lon_min`, `lon_max`, `lat_min`, `lat_max`);
+4.  A `SpatExtent` object from `terra` package;
 
-Parameter `filter_fn` parameter specifies a smoothing filter to be
-applied to each time series for reducing noise. Currently, options are
-Savitzky-Golay (see
-[`sits_sgolay`](https://e-sensing.github.io/sits/reference/sits_sgolay.md))
-and Whittaker (see
-[`sits_whittaker`](https://e-sensing.github.io/sits/reference/sits_whittaker.md))
-filters.
+5.  A `bbox` object produced by `sits_bbox`;
+
+6.  A named XY vector (`xmin`, `xmax`, `ymin`, `ymax`) in XY
+    coordinates;
+
+7.  A name lat/long vector (`lon_min`, `lon_max`, `lat_min`, `lat_max`);
 
 Parameter `impute_fn` defines a 1D function that will be used to
 interpolate NA values in each time series. Currently sits supports the
@@ -147,17 +169,22 @@ Parameter `memsize` controls the amount of memory available for
 classification, while `multicores` defines the number of cores used for
 processing. We recommend using as much memory as possible.
 
-For classifying vector data cubes created by
-[`sits_segment`](https://e-sensing.github.io/sits/reference/sits_segment.md),
-`n_sam_pol` controls is the number of time series to be classified per
-segment.
+Parameter `block_size` overrides the block partitioning that `sits`
+computes automatically. It is intended for experienced users. The
+default `NULL` is appropriate in nearly all cases.
 
-When using a GPU for deep learning, `gpu_memory` indicates the memory of
-the graphics card which is available for processing. The parameter
-`batch_size` defines the size of the matrix (measured in number of rows)
-which is sent to the GPU for classification. Users can test different
-values of `batch_size` to find out which one best fits their GPU
-architecture.
+When using a GPU for deep learning, the parameter `batch_size` defines
+the size of the matrix (measured in number of rows) which is sent to the
+GPU in each forward pass. This is what bounds the GPU memory used: a
+data cube block is read and written as a whole, but is sent to the model
+in slices of `batch_size` rows, so that only the activations of one
+slice are held in the graphics card at a time.
+
+Do not confuse this parameter with the `batch_size` used to train a
+model, which is much smaller. Values in the order of `2^15` are a good
+starting point; larger values increase throughput at the cost of GPU
+memory. If the requested value does not fit, `sits` splits it and
+retries, reporting a warning.
 
 It is not possible to have an exact idea of the size of Deep Learning
 models in GPU memory, as the complexity of the model and factors such as
@@ -181,7 +208,6 @@ Please refer to the sits documentation available in
 if (sits_run_examples()) {
     # train a random forest model
     rf_model <- sits_train(samples_modis_ndvi, ml_method = sits_rfor)
-    # Example of classification of a data cube
     # create a data cube from local files
     data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
     cube <- sits_cube(
@@ -200,21 +226,18 @@ if (sits_run_examples()) {
         ),
         output_dir = tempdir()
     )
-    # Create a classified vector cube
+    # Classify: produces vector_cube + probs_cube
     probs_segs <- sits_classify(
         data = segments,
         ml_model = rf_model,
         output_dir = tempdir(),
-        multicores = 4,
-        n_sam_pol = 15,
         version = "segs"
     )
-    # Create a labelled vector cube
+    # Label using segment-based aggregation
     class_segs <- sits_label_classification(
         cube = probs_segs,
+        label_method = "mean",
         output_dir = tempdir(),
-        multicores = 2,
-        memsize = 4,
         version = "segs_classify"
     )
     # plot class_segs

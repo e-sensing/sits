@@ -14,7 +14,8 @@ summary(
   sample_size = 10000L,
   multicores = 2L,
   memsize = 2L,
-  quantiles = c("75%", "80%", "85%", "90%", "95%", "100%")
+  quantiles = c("75%", "80%", "85%", "90%", "95%", "100%"),
+  seed = NULL
 )
 ```
 
@@ -51,6 +52,11 @@ summary(
 
   Quantiles to be shown
 
+- seed:
+
+  Integer seed for the random numbers. The same seed gives the same
+  result.
+
 ## Value
 
 A summary of a variance cube
@@ -81,7 +87,7 @@ if (sits_run_examples()) {
         data = cube, ml_model = rfor_model, output_dir = tempdir()
     )
     variance_cube <- sits_variance(
-        data = probs_cube,
+        cube = probs_cube,
         output_dir = tempdir()
     )
     summary(variance_cube)

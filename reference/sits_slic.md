@@ -82,6 +82,12 @@ Superpixels Algorithm for Applications to Non-Imagery Geospatial
 Rasters.” International Journal of Applied Earth Observation and
 Geoinformation 112 (August): 102935.
 
+## See also
+
+Other OBIA:
+[`sits_segment()`](https://e-sensing.github.io/sits/reference/sits_segment.md),
+[`sits_snic()`](https://e-sensing.github.io/sits/reference/sits_snic.md)
+
 ## Author
 
 Rolf Simoes, <rolfsimoes@gmail.com>
@@ -125,6 +131,7 @@ if (sits_run_examples()) {
     # label the probability segments
     seg_label <- sits_label_classification(
         cube = seg_probs,
+        label_method = "mean",
         output_dir = tempdir(),
         version = "snic-demo"
     )

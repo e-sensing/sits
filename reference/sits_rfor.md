@@ -7,7 +7,7 @@ documentation in that package for more details.
 ## Usage
 
 ``` r
-sits_rfor(samples = NULL, num_trees = 100L, mtry = NULL, ...)
+sits_rfor(samples = NULL, num_trees = 100L, mtry = NULL, classwt = NULL, ...)
 ```
 
 ## Arguments
@@ -29,6 +29,12 @@ sits_rfor(samples = NULL, num_trees = 100L, mtry = NULL, ...)
   [`randomForest::randomForest()`](https://rdrr.io/pkg/randomForest/man/randomForest.html)
   function, i.e. `floor(sqrt(features))`).
 
+- classwt:
+
+  Assigns priors to classes, influencing the Gini index for splitting.
+  Note that this parameter affects the tree-building process rather than
+  just post-hoc voting.
+
 - ...:
 
   Other parameters to be passed to \`randomForest::randomForest\`
@@ -38,6 +44,21 @@ sits_rfor(samples = NULL, num_trees = 100L, mtry = NULL, ...)
 
 Model fitted to input data (to be passed to
 [`sits_classify`](https://e-sensing.github.io/sits/reference/sits_classify.md)).
+
+## See also
+
+Other machine learning:
+[`sits_formula_linear()`](https://e-sensing.github.io/sits/reference/sits_formula_linear.md),
+[`sits_formula_logref()`](https://e-sensing.github.io/sits/reference/sits_formula_logref.md),
+[`sits_lightgbm()`](https://e-sensing.github.io/sits/reference/sits_lightgbm.md),
+[`sits_lighttae()`](https://e-sensing.github.io/sits/reference/sits_lighttae.md),
+[`sits_lstm_fcn()`](https://e-sensing.github.io/sits/reference/sits_lstm_fcn.md),
+[`sits_mlp()`](https://e-sensing.github.io/sits/reference/sits_mlp.md),
+[`sits_resnet()`](https://e-sensing.github.io/sits/reference/sits_resnet.md),
+[`sits_svm()`](https://e-sensing.github.io/sits/reference/sits_svm.md),
+[`sits_tae()`](https://e-sensing.github.io/sits/reference/sits_tae.md),
+[`sits_tempcnn()`](https://e-sensing.github.io/sits/reference/sits_tempcnn.md),
+[`sits_xgboost()`](https://e-sensing.github.io/sits/reference/sits_xgboost.md)
 
 ## Author
 

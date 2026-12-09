@@ -16,6 +16,7 @@ plot(
   line_width = 0.5,
   palette = "Spectral",
   scale = 1,
+  max_cog_size = 1024L,
   legend_position = "outside"
 )
 ```
@@ -59,6 +60,10 @@ plot(
 
   Scale to plot map (0.4 to 1.0)
 
+- max_cog_size:
+
+  Maximum COG (Cloud Optimized GeoTIFF) size in pixels
+
 - legend_position:
 
   Where to place the legend (default = "outside")
@@ -76,6 +81,8 @@ cols4all::c4a_gui().
 To define a `roi` use one of:
 
 - A path to a shapefile with polygons;
+
+- A path to a single-layer geopackage file ("gpkg") with polygons;
 
 - A `sfc` or `sf` object from `sf` package;
 
@@ -118,6 +125,7 @@ if (sits_run_examples()) {
     # Create a classified vector cube
     class_segs <- sits_label_classification(
         cube = probs_segs,
+        label_method = "mean",
         output_dir = tempdir(),
         multicores = 2,
         memsize = 4

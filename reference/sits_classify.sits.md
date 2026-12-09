@@ -11,9 +11,9 @@ sits_classify(
   data,
   ml_model,
   ...,
-  filter_fn = NULL,
   impute_fn = impute_linear(),
   multicores = 2L,
+  threads = NULL,
   gpu_memory = 4L,
   batch_size = 2L^gpu_memory,
   progress = TRUE
@@ -36,11 +36,6 @@ sits_classify(
 
   Other parameters for specific functions.
 
-- filter_fn:
-
-  Smoothing filter to be applied - optional (closure containing object
-  of class "function").
-
 - impute_fn:
 
   Imputation function to remove NA.
@@ -49,6 +44,11 @@ sits_classify(
 
   Number of cores to be used for classification (integer, min = 1, max =
   2048).
+
+- threads:
+
+  Number of torch threads in this process (integer, or NULL to use the
+  available CPUs). Ignored when torch has no OpenMP (macOS).
 
 - gpu_memory:
 
@@ -68,15 +68,6 @@ Time series with predicted labels for each point (tibble of class
 "sits").
 
 ## Note
-
-Parameter `filter_fn` specifies a smoothing filter to be applied to each
-time series for reducing noise. Currently, options are Savitzky-Golay
-(see
-[`sits_sgolay`](https://e-sensing.github.io/sits/reference/sits_sgolay.md))
-and Whittaker (see
-[`sits_whittaker`](https://e-sensing.github.io/sits/reference/sits_whittaker.md))
-filters. Note that this parameter should also have been applied to the
-training set to obtain the model.
 
 Parameter `impute_fn` defines a 1D function that will be used to
 interpolate NA values in each time series. Currently sits supports the

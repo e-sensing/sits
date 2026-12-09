@@ -37,6 +37,15 @@ sits_timeline(data)
 
 Vector of class Date with timeline of samples or data cube.
 
+## See also
+
+Other metadata:
+[`sits_bands()`](https://e-sensing.github.io/sits/reference/sits_bands.md),
+[`sits_bbox()`](https://e-sensing.github.io/sits/reference/sits_bbox.md),
+[`sits_labels()`](https://e-sensing.github.io/sits/reference/sits_labels.md),
+[`sits_labels<-()`](https://e-sensing.github.io/sits/reference/sits_labels-set.md),
+[`sits_labels_summary()`](https://e-sensing.github.io/sits/reference/sits_labels_summary.md)
+
 ## Author
 
 Gilberto Camara, <gilberto.camara@inpe.br>

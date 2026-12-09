@@ -10,7 +10,6 @@ sits_kfold_validate(
   samples,
   folds = 5L,
   ml_method = sits_rfor(),
-  filter_fn = NULL,
   impute_fn = impute_linear(),
   multicores = 2L,
   gpu_memory = 4L,
@@ -32,11 +31,6 @@ sits_kfold_validate(
 - ml_method:
 
   Machine learning method.
-
-- filter_fn:
-
-  Smoothing filter to be applied - optional (closure containing object
-  of class "function").
 
 - impute_fn:
 
@@ -82,6 +76,13 @@ each instance in the dataset, and an overall accuracy estimate is
 provided.
 
 This function returns the confusion matrix, and Kappa values.
+
+## See also
+
+Other validation and accuracy:
+[`sits_accuracy()`](https://e-sensing.github.io/sits/reference/sits_accuracy.md),
+[`sits_accuracy_summary()`](https://e-sensing.github.io/sits/reference/sits_accuracy_summary.md),
+[`sits_validate()`](https://e-sensing.github.io/sits/reference/sits_validate.md)
 
 ## Author
 

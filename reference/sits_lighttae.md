@@ -5,10 +5,10 @@ image time series. This is a lightweight version of the temporal
 attention encoder proposed by Garnot et al. For the TAE, please see
 [`sits_tae`](https://e-sensing.github.io/sits/reference/sits_tae.md).
 
-TAE is a simplified version of the well-known self-attention
-architecture which is used in large language models. Its modified
-self-attention scheme that uses the input embeddings as values. TAE
-defines a single master query for each sequence, computed from the
+TAE (Temporal Attention Encoder) is a simplified version of the
+well-known self-attention architecture used in large language models.
+Its modified self-attention scheme uses the input embeddings as values.
+TAE defines a single master query for each sequence, computed from the
 temporal average of the queries. This master query is compared to the
 sequence of keys to produce a single attention mask used to weight the
 temporal mean of values into a single feature vector.
@@ -26,7 +26,7 @@ sits_lighttae(
   samples = NULL,
   samples_validation = NULL,
   epochs = 150L,
-  batch_size = 128L,
+  batch_size = 64L,
   validation_split = 0.2,
   optimizer = torch::optim_adamw,
   opt_hparams = list(lr = 5e-04, eps = 1e-08, weight_decay = 7e-04),
@@ -93,7 +93,8 @@ sits_lighttae(
 
 - seed:
 
-  Seed for random values.
+  Integer seed for the random numbers. The same seed gives the same
+  result.
 
 - verbose:
 
@@ -115,7 +116,7 @@ fine-tune deep learning models using
 This function is based on the paper by Vivien Garnot referenced below
 and code available on github at
 <https://github.com/VSainteuf/lightweight-temporal-attention-pytorch> If
-you use this method, please cite the original TAE and the LTAE paper.
+you use this method, please cite the original TAE and LTAE papers.
 
 We also used the code made available by Maja Schneider in her work with
 Marco Körner referenced below and available at
@@ -137,6 +138,21 @@ Schneider, Maja; Körner, Marco, "\[Re\] Satellite Image Time Series
 Classification with Pixel-Set Encoders and Temporal Self-Attention."
 ReScience C 7 (2), 2021.
 [doi:10.5281/zenodo.4835356](https://doi.org/10.5281/zenodo.4835356)
+
+## See also
+
+Other machine learning:
+[`sits_formula_linear()`](https://e-sensing.github.io/sits/reference/sits_formula_linear.md),
+[`sits_formula_logref()`](https://e-sensing.github.io/sits/reference/sits_formula_logref.md),
+[`sits_lightgbm()`](https://e-sensing.github.io/sits/reference/sits_lightgbm.md),
+[`sits_lstm_fcn()`](https://e-sensing.github.io/sits/reference/sits_lstm_fcn.md),
+[`sits_mlp()`](https://e-sensing.github.io/sits/reference/sits_mlp.md),
+[`sits_resnet()`](https://e-sensing.github.io/sits/reference/sits_resnet.md),
+[`sits_rfor()`](https://e-sensing.github.io/sits/reference/sits_rfor.md),
+[`sits_svm()`](https://e-sensing.github.io/sits/reference/sits_svm.md),
+[`sits_tae()`](https://e-sensing.github.io/sits/reference/sits_tae.md),
+[`sits_tempcnn()`](https://e-sensing.github.io/sits/reference/sits_tempcnn.md),
+[`sits_xgboost()`](https://e-sensing.github.io/sits/reference/sits_xgboost.md)
 
 ## Author
 

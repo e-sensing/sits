@@ -4,9 +4,9 @@ This function classifies a set of time series or data cube using a
 trained model prediction model created by
 [`sits_train`](https://e-sensing.github.io/sits/reference/sits_train.md).
 
-The `sits_classify` function takes three types of data as input and
-produce there types of output. Users should call `sits_classify` but be
-aware that the parameters are different for each type of input.
+The `sits_classify` function takes three types of input and produces
+three types of output. Users should call `sits_classify` but be aware
+that the parameters are different for each type of input.
 
 - [`sits_classify.sits`](https://e-sensing.github.io/sits/reference/sits_classify.sits.md)
   is called when the input is a set of time series. The output is the
@@ -23,9 +23,10 @@ aware that the parameters are different for each type of input.
   is called for vector data cubes. Vector data cubes are produced when
   closed regions are obtained from raster data cubes using
   [`sits_segment`](https://e-sensing.github.io/sits/reference/sits_segment.md).
-  Classification of a vector data cube produces a vector data structure
-  with additional columns expressing the class probabilities for each
-  object. Probability cubes for vector data cubes are objects of class
+  Classification of a vector data cube is done in pixel mode. Segment
+  information is used when running
+  [`sits_smooth`](https://e-sensing.github.io/sits/reference/sits_smooth.md).
+  Probability cubes for vector data cubes are objects of class
   "probs_vector_cube".
 
 ## Usage
@@ -133,6 +134,20 @@ SITS supports the following models:
 
 Please refer to the sits documentation available in
 <https://e-sensing.github.io/sitsbook/> for detailed examples.
+
+## See also
+
+Other classification:
+[`sits_clean()`](https://e-sensing.github.io/sits/reference/sits_clean.md),
+[`sits_combine_predictions()`](https://e-sensing.github.io/sits/reference/sits_combine_predictions.md),
+[`sits_get_class()`](https://e-sensing.github.io/sits/reference/sits_get_class.md),
+[`sits_get_probs()`](https://e-sensing.github.io/sits/reference/sits_get_probs.md),
+[`sits_label_classification()`](https://e-sensing.github.io/sits/reference/sits_label_classification.md),
+[`sits_reclassify()`](https://e-sensing.github.io/sits/reference/sits_reclassify.md),
+[`sits_show_prediction()`](https://e-sensing.github.io/sits/reference/sits_show_prediction.md),
+[`sits_smooth()`](https://e-sensing.github.io/sits/reference/sits_smooth.md),
+[`sits_uncertainty()`](https://e-sensing.github.io/sits/reference/sits_uncertainty.md),
+[`sits_variance()`](https://e-sensing.github.io/sits/reference/sits_variance.md)
 
 ## Author
 

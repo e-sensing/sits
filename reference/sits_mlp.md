@@ -14,11 +14,11 @@ sits_mlp(
   dropout_rates = c(0.2, 0.3, 0.4),
   optimizer = torch::optim_adamw,
   opt_hparams = list(lr = 0.001, eps = 1e-08, weight_decay = 1e-06),
-  epochs = 100L,
-  batch_size = 64L,
+  epochs = 150L,
+  batch_size = 128L,
   validation_split = 0.2,
   patience = 20L,
-  min_delta = 0.01,
+  min_delta = 0.005,
   seed = NULL,
   verbose = FALSE
 )
@@ -77,7 +77,8 @@ sits_mlp(
 
 - seed:
 
-  Seed for random values.
+  Integer seed for the random numbers. The same seed gives the same
+  result.
 
 - verbose:
 
@@ -111,6 +112,21 @@ validation percentage of 20 will be randomly set side for validation.
 Zhiguang Wang, Weizhong Yan, and Tim Oates, "Time series classification
 from scratch with deep neural networks: A strong baseline", 2017
 international joint conference on neural networks (IJCNN).
+
+## See also
+
+Other machine learning:
+[`sits_formula_linear()`](https://e-sensing.github.io/sits/reference/sits_formula_linear.md),
+[`sits_formula_logref()`](https://e-sensing.github.io/sits/reference/sits_formula_logref.md),
+[`sits_lightgbm()`](https://e-sensing.github.io/sits/reference/sits_lightgbm.md),
+[`sits_lighttae()`](https://e-sensing.github.io/sits/reference/sits_lighttae.md),
+[`sits_lstm_fcn()`](https://e-sensing.github.io/sits/reference/sits_lstm_fcn.md),
+[`sits_resnet()`](https://e-sensing.github.io/sits/reference/sits_resnet.md),
+[`sits_rfor()`](https://e-sensing.github.io/sits/reference/sits_rfor.md),
+[`sits_svm()`](https://e-sensing.github.io/sits/reference/sits_svm.md),
+[`sits_tae()`](https://e-sensing.github.io/sits/reference/sits_tae.md),
+[`sits_tempcnn()`](https://e-sensing.github.io/sits/reference/sits_tempcnn.md),
+[`sits_xgboost()`](https://e-sensing.github.io/sits/reference/sits_xgboost.md)
 
 ## Author
 

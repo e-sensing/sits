@@ -36,6 +36,17 @@ location of their file in the environmental variable
 To see the key entries and contents of the current configuration values,
 use `link[sits]{sits_config_show()}`.
 
+## See also
+
+Other utilities:
+[`sits_config_show()`](https://e-sensing.github.io/sits/reference/sits_config_show.md),
+[`sits_config_user_file()`](https://e-sensing.github.io/sits/reference/sits_config_user_file.md),
+[`sits_factory_function()`](https://e-sensing.github.io/sits/reference/sits_factory_function.md),
+[`sits_list_collections()`](https://e-sensing.github.io/sits/reference/sits_list_collections.md),
+[`sits_parallel()`](https://e-sensing.github.io/sits/reference/sits_parallel.md),
+[`sits_run_examples()`](https://e-sensing.github.io/sits/reference/sits_run_examples.md),
+[`sits_run_tests()`](https://e-sensing.github.io/sits/reference/sits_run_tests.md)
+
 ## Author
 
 Rolf Simoes, <rolfsimoes@gmail.com>

@@ -4,6 +4,16 @@ A set of texture measures based on the Grey Level Co-occurrence Matrix
 (GLCM) described by Haralick. Our implementation follows the guidelines
 and equations described by Hall-Beyer (both are referenced below).
 
+With a GPU that torch can use (CUDA or MPS), each block runs with torch
+on the GPU; otherwise it runs with the C++ code. Set the environment
+variable `SITS_FORCE_CPU=TRUE` to use the C++ code on a GPU machine.
+
+The GPU computes in single precision (float32). Where a window is nearly
+uniform and its values are far from the mean of the block,
+`glcm_variance`, `glcm_std` and `glcm_correlation` can differ by a few
+percent from the C++ code, which computes in double precision; set
+`SITS_FORCE_CPU=TRUE` when these values must be exact.
+
 ## Usage
 
 ``` r
@@ -15,8 +25,12 @@ sits_texture(
   ...,
   window_size = 3L,
   angles = 0,
-  memsize = 4L,
-  multicores = 2L,
+  memsize = 8L,
+  multicores = NULL,
+  gpu_memsize = 4L,
+  block_size = NULL,
+  min_value = -1,
+  max_value = 1,
   output_dir,
   progress = TRUE
 )
@@ -40,7 +54,8 @@ sits_texture(cube, ...)
 
 - window_size:
 
-  An odd number representing the size of the sliding window.
+  An odd number representing the size of the sliding window (at least
+  3).
 
 - angles:
 
@@ -49,11 +64,31 @@ sits_texture(cube, ...)
 
 - memsize:
 
-  Memory available for classification (in GB).
+  Memory available for processing in GB (integer, min = 1, max = 16384,
+  default = 8).
 
 - multicores:
 
-  Number of cores to be used for classification.
+  Number of workers (integer, min = 1, max = 2048, or NULL to use the
+  open cluster; see details).
+
+- gpu_memsize:
+
+  Memory available in GPU in GB (default = 4).
+
+- block_size:
+
+  Size of the block read and written by each worker, a named vector with
+  `c(nrows, ncols)`. Default is `NULL`, which computes the block size
+  from the memory (see details).
+
+- min_value:
+
+  Value of the lowest grey level (default = -1).
+
+- max_value:
+
+  Value of the highest grey level (default = 1).
 
 - output_dir:
 
@@ -66,6 +101,8 @@ sits_texture(cube, ...)
 ## Value
 
 A sits cube with new bands, produced according to the requested measure.
+The bands are written as `FLT4S`, with the measure computed on grey
+levels from 0 to 1000.
 
 ## Details
 
@@ -85,6 +122,17 @@ considers the opposite directions of an angle. For example, the neighbor
 pixels based on `0` angle rely on the left and right direction; the
 neighbor pixels of `pi/2` are above and below the central pixel, and so
 on. If more than one angle is provided, we compute their average.
+
+`memsize` and, on the GPU, `gpu_memsize` limit the workers and the block
+size; the call itself takes about 2 GB of `memsize`. A warning tells
+when they allow fewer workers than asked. An open cluster is limited to
+`multicores` workers, never enlarged; `multicores = NULL` uses the open
+cluster, or 2 workers.
+
+The argument of each GLCM function is binned to grey levels between
+`min_value` and `max_value`, and values outside are cut to them. Use the
+same range in every call whose textures are compared, as those of the
+training samples and of the cube to classify.
 
 ## Available texture functions
 
@@ -153,6 +201,14 @@ SPOT HRV data", Remote Sensing of Environment, 40, 2, 1992, 137-151,
 [doi:10.1016/0034-4257(92)90011-8](https://doi.org/10.1016/0034-4257%2892%2990011-8)
 .
 
+## See also
+
+Other data cube transformation:
+[`sits_apply()`](https://e-sensing.github.io/sits/reference/sits_apply.md),
+[`sits_mixture_model()`](https://e-sensing.github.io/sits/reference/sits_mixture_model.md),
+[`sits_reduce()`](https://e-sensing.github.io/sits/reference/sits_reduce.md),
+[`sits_select()`](https://e-sensing.github.io/sits/reference/sits_select.md)
+
 ## Author
 
 Felipe Carvalho, <felipe.carvalho@inpe.br>
@@ -162,6 +218,8 @@ Felipe Carlos, <efelipecarlos@gmail.com>
 Rolf Simoes, <rolf.simoes@inpe.br>
 
 Gilberto Camara, <gilberto.camara@inpe.br>
+
+Alexandre Assuncao, <alexcarssuncao@gmail.com>
 
 ## Examples
 

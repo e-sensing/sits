@@ -84,6 +84,8 @@ cols4all::c4a_gui(). To define a `roi` use one of:
 
 - A path to a shapefile with polygons;
 
+- A path to a single-layer geopackage file ("gpkg") with polygons;
+
 - A `sfc` or `sf` object from `sf` package;
 
 - A `SpatExtent` object from `terra` package;

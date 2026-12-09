@@ -21,6 +21,15 @@ sits_labels_summary(data)
 
 A tibble with the frequency of each label.
 
+## See also
+
+Other metadata:
+[`sits_bands()`](https://e-sensing.github.io/sits/reference/sits_bands.md),
+[`sits_bbox()`](https://e-sensing.github.io/sits/reference/sits_bbox.md),
+[`sits_labels()`](https://e-sensing.github.io/sits/reference/sits_labels.md),
+[`sits_labels<-()`](https://e-sensing.github.io/sits/reference/sits_labels-set.md),
+[`sits_timeline()`](https://e-sensing.github.io/sits/reference/sits_timeline.md)
+
 ## Author
 
 Rolf Simoes, <rolfsimoes@gmail.com>
