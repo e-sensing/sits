@@ -43,7 +43,7 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/e-sensing/sits/blob/master/inst/CITATION)
+[`inst/CITATION`](https://github.com/e-sensing/sits/blob/v2.0.0/inst/CITATION)
 
 Simoes R, Camara G, Queiroz G, Souza F, Andrade P, Santos L, Carvalho A,
 Ferreira K (2021). “Satellite Image Time Series Analysis for Big Earth

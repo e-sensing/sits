@@ -2,7 +2,7 @@ pandoc: 3.8.3
 pkgdown: 2.2.1
 pkgdown_sha: ~
 articles: {}
-last_built: 2026-12-09T14:39Z
+last_built: 2026-12-09T19:38Z
 urls:
   reference: https://e-sensing.github.io/sits/reference
   article: https://e-sensing.github.io/sits/articles
