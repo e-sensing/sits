@@ -15,6 +15,7 @@ sits_tuning(
   multicores = 2L,
   gpu_memory = 4L,
   batch_size = 2L^gpu_memory,
+  seed = NULL,
   progress = FALSE
 )
 }
@@ -40,6 +41,9 @@ and \code{beta} distribution functions to randomize parameters.}
 \item{gpu_memory}{Memory available in GPU in GB (default = 4)}
 
 \item{batch_size}{Batch size for GPU classification.}
+
+\item{seed}{Integer seed for the random numbers. The same seed
+gives the same result.}
 
 \item{progress}{Show progress bar?}
 }
@@ -104,6 +108,7 @@ if (sits_run_examples()) {
         ml_method = sits_tempcnn(),
         params = sits_tuning_hparams(
             optimizer = choice(
+                torch::optim_adam,
                 torch::optim_adamw
             ),
             opt_hparams = list(
@@ -114,6 +119,7 @@ if (sits_run_examples()) {
         multicores = 2,
         progress = FALSE
     )
+
     # obtain best accuracy, kappa and best_lr
     accuracy <- tuned$accuracy[[1]]
     kappa <- tuned$kappa[[1]]
@@ -130,6 +136,7 @@ if (sits_run_examples()) {
         multicores = 2,
         progress = FALSE
     )
+
     # obtain best accuracy, kappa and best_lr
     rf_accuracy <- rf_tuned$accuracy[[1]]
     rf_kappa <- rf_tuned$kappa[[1]]
@@ -142,6 +149,13 @@ James Bergstra, Yoshua Bengio,
  "Random Search for Hyper-Parameter Optimization".
  Journal of Machine Learning Research. 13: 281–305, 2012.
 }
+\seealso{
+Other model training:
+\code{\link[=sits_model_export]{sits_model_export()}},
+\code{\link[=sits_train]{sits_train()}},
+\code{\link[=sits_tuning_hparams]{sits_tuning_hparams()}}
+}
 \author{
 Rolf Simoes, \email{rolfsimoes@gmail.com}
 }
+\concept{model training}

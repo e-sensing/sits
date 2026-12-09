@@ -10,7 +10,7 @@ sits_som_map(
   grid_ydim = 10L,
   alpha = 1,
   rlen = 100L,
-  distance = "dtw",
+  distance = "euclidean",
   som_radius = 2L,
   mode = "online"
 )
@@ -29,8 +29,15 @@ sits_som_map(
 
 \item{distance}{The type of similarity measure (distance). The
 following similarity measurements are supported:
-\code{"euclidean"} and \code{"dtw"}. The default
-similarity measure is \code{"dtw"}.}
+\code{"euclidean"}, \code{"dtw"}, and \code{"cosine"}.
+The default similarity measure is
+\code{"euclidean"}. The \code{"dtw"} measure is
+deprecated and will be removed in a future version.
+For single-timestep samples (e.g. embeddings), all
+bands are treated as one feature vector. \code{"dtw"}
+is not applicable and falls back to \code{"euclidean"},
+while \code{"cosine"} compares the angle between the
+full embedding vectors.}
 
 \item{som_radius}{Radius of SOM neighborhood.}
 
@@ -88,7 +95,7 @@ To learn more about the learning algorithms, check the
       \code{\link[kohonen:supersom]{kohonen::supersom}} function.
 
 The \code{sits} package implements the \code{"dtw"} (Dynamic Time
-      Warping) similarity measure. The \code{"euclidean"} similarity
+      Warping) similarity measure, which is deprecated. The \code{"euclidean"} similarity
       measurement come from the
       \code{\link[kohonen:supersom]{kohonen::supersom (dist.fcts)}} function.
 }
@@ -113,6 +120,15 @@ Rolf Simoes, “Quality control and class noise reduction of satellite
 image time series”. ISPRS Journal of Photogrammetry and Remote Sensing,
 vol. 177, pp 75-88, 2021. \doi{10.1016/j.isprsjprs.2021.04.014}.
 }
+\seealso{
+Other clustering and SOM:
+\code{\link[=sits_cluster_clean]{sits_cluster_clean()}},
+\code{\link[=sits_cluster_dendro]{sits_cluster_dendro()}},
+\code{\link[=sits_cluster_frequency]{sits_cluster_frequency()}},
+\code{\link[=sits_som_clean_samples]{sits_som_clean_samples()}},
+\code{\link[=sits_som_evaluate_cluster]{sits_som_evaluate_cluster()}},
+\code{\link[=sits_som_remove_samples]{sits_som_remove_samples()}}
+}
 \author{
 Lorena Alves, \email{lorena.santos@inpe.br}
 
@@ -120,3 +136,4 @@ Karine Ferreira. \email{karine.ferreira@inpe.br}
 
 Gilberto Camara, \email{gilberto.camara@inpe.br}
 }
+\concept{clustering and SOM}

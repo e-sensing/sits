@@ -15,6 +15,9 @@
 #'                   small a number, to ensure that every input
 #'                   row gets predicted at least a few times (default: 100)
 #'                   (integer, min = 20).
+#' @param classwt    Assigns priors to classes, influencing the Gini index for splitting.
+#'                   Note that this parameter affects the tree-building process
+#'                   rather than just post-hoc voting.
 #' @param mtry       Number of variables randomly sampled as candidates at
 #'                   each split (default: NULL - use default value of
 #'                   \code{randomForest::randomForest()} function, i.e.
@@ -40,9 +43,10 @@
 #'     )
 #'     plot(point_class)
 #' }
+#' @family machine learning
 #' @export
 #'
-sits_rfor <- function(samples = NULL, num_trees = 100L, mtry = NULL, ...) {
+sits_rfor <- function(samples = NULL, num_trees = 100L, mtry = NULL, classwt = NULL, ...) {
     .check_set_caller("sits_rfor")
     # Function that trains a random forest model
     train_fun <- function(samples) {
@@ -52,6 +56,7 @@ sits_rfor <- function(samples = NULL, num_trees = 100L, mtry = NULL, ...) {
         .check_int_parameter(num_trees, min = 20L)
         # Get labels (used later to ensure column order in result matrix)
         labels <- .samples_labels(samples)
+        n_labels <- length(labels)
         # Get predictors features
         train_samples <- .predictors(samples)
         # Post condition: is predictor data valid?
@@ -66,11 +71,17 @@ sits_rfor <- function(samples = NULL, num_trees = 100L, mtry = NULL, ...) {
             # set the default values of `mtry`
             mtry <- floor(sqrt(n_features))
         }
+        if (.has(classwt)) {
+            # Checks classwt
+            .check_int_parameter(classwt, len_min = n_labels, len_max = n_labels)
+        } else {
+            classwt <- rep(1, n_labels)
+        }
         # Train a random forest model
         model <- randomForest::randomForest(
             x = .pred_features(train_samples),
             y = as.factor(.pred_references(train_samples)),
-            samples = NULL, ntree = num_trees, mtry = mtry,
+            samples = NULL, ntree = num_trees, mtry = mtry, classwt = classwt,
             nodesize = 1L, localImp = TRUE, norm.votes = FALSE, ...,
             na.action = stats::na.fail
         )
@@ -96,7 +107,7 @@ sits_rfor <- function(samples = NULL, num_trees = 100L, mtry = NULL, ...) {
         predict_fun <- .set_class(
             predict_fun, "rfor_model", "sits_model", class(predict_fun)
         )
-        predict_fun
+        .ml_model_compact(predict_fun)
     }
     # If samples is informed, train a model and return a predict function
     # Otherwise give back a train function to train model further
@@ -153,6 +164,7 @@ sits_rfor <- function(samples = NULL, num_trees = 100L, mtry = NULL, ...) {
 #'     )
 #'     plot(point_class)
 #' }
+#' @family machine learning
 #' @export
 #'
 sits_lightgbm <- function(samples = NULL,
@@ -164,7 +176,7 @@ sits_lightgbm <- function(samples = NULL,
                           num_iterations = 100,
                           n_iter_no_change = 10,
                           validation_split = 0.2, ...) {
-
+    .check_set_caller("sits_lightgbm")
     # function that returns a model based on training data
     train_fun <- function(samples) {
         # Extract the predictors
@@ -218,12 +230,16 @@ sits_lightgbm <- function(samples = NULL,
             verbose = -1,
             ...
         )
+        # remove data used for training
+        force(rm(train_samples, test_samples,
+                 lgbm_train_samples, lgbm_test_samples))
+        gc()
         # serialize the model for parallel processing
-        lgbm_model_string <- lgbm_model$save_model_to_string(NULL)
+        lgbm_model_string <- .lgbm_serialize_model(lgbm_model)
         # construct model predict closure function and returns
         predict_fun <- function(values) {
             # reload the model (unserialize)
-            lgbm_model <- lightgbm::lgb.load(model_str = lgbm_model_string)
+            lgbm_model <- .lgbm_unserialize_model(lgbm_model_string)
             # predict probabilities
             prediction <- stats::predict(lgbm_model,
                                          newdata = as.matrix(values),
@@ -240,10 +256,9 @@ sits_lightgbm <- function(samples = NULL,
         class(predict_fun) <- c("lightgbm_model",
                                 "sits_model",
                                 class(predict_fun))
-        return(predict_fun)
+        return(.ml_model_compact(predict_fun))
     }
-    result <- sits_factory_function(samples, train_fun)
-    return(result)
+    .factory_function(samples, train_fun)
 }
 #' @title Train support vector machine models
 #' @name sits_svm
@@ -298,6 +313,7 @@ sits_lightgbm <- function(samples = NULL,
 #'     )
 #'     plot(point_class)
 #' }
+#' @family machine learning
 #' @export
 #'
 sits_svm <- function(samples = NULL, formula = sits_formula_linear(),
@@ -326,7 +342,8 @@ sits_svm <- function(samples = NULL, formula = sits_formula_linear(),
         # Get predictors features
         train_samples <- .predictors(samples)
         # Normalize predictors
-        train_samples <- .pred_normalize(pred = train_samples, stats = ml_stats)
+        feats <- .pred_features_normalize(train_samples, stats = ml_stats)
+        .pred_features(train_samples) <- feats
         # Post condition: is predictor data valid?
         .check_predictors(pred = train_samples, samples = samples)
         # Update formula parameter
@@ -347,7 +364,7 @@ sits_svm <- function(samples = NULL, formula = sits_formula_linear(),
             # Used to check values (below)
             input_pixels <- nrow(values)
             # Performs data normalization
-            values <- .pred_normalize(pred = values, stats = ml_stats)
+            values <- .pred_features_normalize(values, stats = ml_stats)
             # Do classification
             values <- stats::predict(
                 object = model, newdata = values, probability = TRUE
@@ -366,7 +383,7 @@ sits_svm <- function(samples = NULL, formula = sits_formula_linear(),
         predict_fun <- .set_class(
             predict_fun, "svm_model", "sits_model", class(predict_fun)
         )
-        predict_fun
+        .ml_model_compact(predict_fun)
     }
     # If samples is informed, train a model and return a predict function
     # Otherwise give back a train function to train model further
@@ -433,6 +450,7 @@ sits_svm <- function(samples = NULL, formula = sits_formula_linear(),
 #'     )
 #'     plot(point_class)
 #' }
+#' @family machine learning
 #' @export
 #'
 sits_xgboost <- function(samples = NULL,
@@ -512,7 +530,7 @@ sits_xgboost <- function(samples = NULL,
         predict_fun <- .set_class(
             predict_fun, "xgb_model", "sits_model", class(predict_fun)
         )
-        predict_fun
+        .ml_model_compact(predict_fun)
     }
     # If samples is informed, train a model and return a predict function
     # Otherwise give back a train function to train model further
@@ -530,8 +548,8 @@ sits_xgboost <- function(samples = NULL,
 #' This function tells the models to do a log transformation of the inputs.
 #' The `predictors_index` parameter informs
 #' the positions of `tb` fields corresponding to formula independent variables.
-#' If no value is given, the default is NULL,
-#' a value indicating that all fields will be used as predictors.
+#' If `predictors_index` is NULL, all feature columns are used as predictors,
+#' that is, all columns except `sample_id` and `label`.
 #'
 #' @param predictors_index  Index of the valid columns
 #'                          to compose formula (default: -2:0).
@@ -552,33 +570,30 @@ sits_xgboost <- function(samples = NULL,
 #'     )
 #'     plot(point_class)
 #' }
+#' @family machine learning
 #' @export
 #'
 sits_formula_logref <- function(predictors_index = -2L:0L) {
     # set caller to show in errors
     .check_set_caller("sits_formula_logref")
-
-    # store configuration information about model formula
-    sits_env[["model_formula"]] <- "log"
-
     # this function returns a formula like
-    # 'factor(reference~log(f1)+log(f2)+...+log(fn)' where f1, f2, ..., fn are
-    # the predictor fields given by the predictor index.
+    # 'factor(label) ~ log(f1) + log(f2) + ... + log(fn)' where f1, ..., fn
+    # are the predictor fields given by the predictor index.
     result_fun <- function(tb) {
         .check_that(nrow(tb) > 0)
-        # if no predictors_index are given, assume all tb's fields are used
-        if (!.has(predictors_index)) {
-            predictors_index <- seq_len(nrow(tb))
+        # without predictors_index, use all features: `label` is the response;
+        # by name, as the columns may be in any position or missing
+        categories <- if (.has(predictors_index)) {
+            names(tb)[c(predictors_index)]
+        } else {
+            setdiff(names(tb), .pred_cols)
         }
-        # get predictors names
-        categories <- names(tb)[c(predictors_index)]
-        # compute formula result
-        stats::as.formula(paste0(
-            "factor(label)~",
-            paste0(paste0("log(`", categories, "`)"),
-                collapse = "+"
-            )
-        ))
+        # the base environment keeps `tb` out of the formula and the model
+        stats::reformulate(
+            termlabels = paste0("log(`", categories, "`)"),
+            response = "factor(label)",
+            env = baseenv()
+        )
     }
     result_fun
 }
@@ -593,7 +608,8 @@ sits_formula_logref <- function(predictors_index = -2L:0L) {
 #' Tells the model to do a linear transformation of the input values.
 #' The `predictors_index` parameter informs the positions of fields
 #' corresponding to formula independent variables.
-#' If no value is given,  that all fields will be used as predictors.
+#' If `predictors_index` is NULL, all feature columns are used as predictors,
+#' that is, all columns except `sample_id` and `label`.
 #'
 #' @param predictors_index  Index of the valid columns
 #'                    whose names are used to compose formula (default: -2:0).
@@ -604,7 +620,7 @@ sits_formula_logref <- function(predictors_index = -2L:0L) {
 #'     # Retrieve the samples for Mato Grosso
 #'     # train an SVM model
 #'     ml_model <- sits_train(samples_modis_ndvi,
-#'         ml_method = sits_svm(formula = sits_formula_logref())
+#'         ml_method = sits_svm(formula = sits_formula_linear())
 #'     )
 #'     # classify the point
 #'     point_ndvi <- sits_select(point_mt_6bands, bands = "NDVI")
@@ -614,36 +630,31 @@ sits_formula_logref <- function(predictors_index = -2L:0L) {
 #'     )
 #'     plot(point_class)
 #' }
+#' @family machine learning
 #' @export
 #'
 sits_formula_linear <- function(predictors_index = -2L:0L) {
     # set caller to show in errors
     .check_set_caller("sits_formula_linear")
-
-    # store configuration information about model formula
-    sits_env[["model_formula"]] <- "linear"
-
-    # this function returns a formula
-    # 'factor(reference~log(f1)+log(f2)+...+log(fn)' where f1, f2, ..., fn are
-    #  the predictor fields.
+    # this function returns a formula like
+    # 'factor(label) ~ f1 + f2 + ... + fn' where f1, ..., fn
+    # are the predictor fields given by the predictor index.
     result_fun <- function(tb) {
         .check_content_data_frame(tb)
-        n_rows_tb <- nrow(tb)
-        # if no predictors_index are given, assume that all fields are used
-        if (!.has(predictors_index)) {
-            predictors_index <- seq_len(n_rows_tb)
+        # without predictors_index, use all features: `label` is the response;
+        # by name, as the columns may be in any position or missing
+        categories <- if (.has(predictors_index)) {
+            names(tb)[c(predictors_index)]
+        } else {
+            setdiff(names(tb), .pred_cols)
         }
-
-        # get predictors names
-        categories <- names(tb)[c(predictors_index)]
-
-        # compute formula result
-        stats::as.formula(paste(
-            "factor(label)~",
-            paste(paste(categories,
-                collapse = "+"
-            ))
-        ))
+        # the base environment keeps `tb` out of the formula and the model
+        stats::reformulate(
+            # backquotes keep band names that are not syntactic R names
+            termlabels = paste0("`", categories, "`"),
+            response = "factor(label)",
+            env = baseenv()
+        )
     }
     result_fun
 }

@@ -24,6 +24,9 @@ sits_label_classification(cube, ...)
 \method{sits_label_classification}{probs_vector_cube}(
   cube,
   ...,
+  label_method = "mean",
+  memsize = 4L,
+  multicores = 2L,
   output_dir,
   version = "v1",
   progress = TRUE
@@ -36,9 +39,11 @@ sits_label_classification(cube, ...)
 \method{sits_label_classification}{default}(cube, ...)
 }
 \arguments{
-\item{cube}{Classified image data cube.}
+\item{cube}{Classified image data cube (\code{probs_cube} or
+\code{probs_vector_cube}).}
 
-\item{...}{Other parameters for specific functions.}
+\item{...}{Configuration parameters for
+\code{exactextractr::exact_extract}}
 
 \item{memsize}{maximum overall memory (in GB) to label the
 classification.}
@@ -52,14 +57,29 @@ parallel.}
 (in the case of multiple runs).}
 
 \item{progress}{Show progress bar?}
+
+\item{label_method}{Decision method for segment-based labeling.
+One of "mean" (default), "median", or "majority".
+Only used when input is a probs_vector_cube.}
 }
 \value{
 A data cube with an image with the classified map.
+                    When input is a \code{probs_vector_cube}, the output
+                    is a \code{class_vector_cube} with \code{vector_info}
+                    preserved.
 }
 \description{
 Takes a set of classified raster layers with probabilities,
 and labels them based on the maximum probability for each pixel.
-This function is the final step of main the land classification workflow.
+This function is the final step of the main land classification workflow.
+
+When the input is a \code{probs_vector_cube} (produced by
+\code{\link[sits]{sits_classify}} from a segmented cube), this function
+performs segment-based labeling: pixel-level probabilities are aggregated
+inside each segment using the method specified by \code{label_method}.
+All pixels within a segment receive the same class label in the output
+raster. A GPKG file with segment summaries (including a \code{class}
+column) is written automatically.
 }
 \note{
 The main \code{sits} classification workflow has the following steps:
@@ -84,6 +104,16 @@ The main \code{sits} classification workflow has the following steps:
      \item{\code{\link[sits]{sits_label_classification}}: produce a
          classified map by selecting the label with the highest probability
          from a smoothed cube.}
+}
+
+The OBIA workflow adds segmentation before classification:
+\enumerate{
+     \item{\code{\link[sits]{sits_segment}}: segment the raster cube to
+         produce a vector_cube.}
+     \item{\code{\link[sits]{sits_classify}}: classify pixel-level
+         probabilities, preserving vector support.}
+     \item{\code{\link[sits]{sits_label_classification}}: aggregate
+         probabilities per segment and assign class labels.}
 }
 
 Please refer to the sits documentation available in
@@ -117,10 +147,48 @@ if (sits_run_examples()) {
     )
     # plot the labelled cube
     plot(label_cube)
+
+    # segment the cube and classify the segments
+    segments <- sits_segment(
+        cube = cube,
+        seg_fn = sits_snic(
+            grid_seeding = "diamond",
+            spacing = 15,
+            compactness = 0.5,
+            padding = 2
+        ),
+        output_dir = tempdir()
+    )
+    seg_probs <- sits_classify(
+        data = segments,
+        ml_model = rfor_model,
+        output_dir = tempdir()
+    )
+    # label each segment by the mean of its pixel probabilities
+    seg_label <- sits_label_classification(
+        cube = seg_probs,
+        label_method = "mean",
+        output_dir = tempdir()
+    )
+    plot(seg_label)
 }
+}
+\seealso{
+Other classification:
+\code{\link[=sits_classify]{sits_classify()}},
+\code{\link[=sits_clean]{sits_clean()}},
+\code{\link[=sits_combine_predictions]{sits_combine_predictions()}},
+\code{\link[=sits_get_class]{sits_get_class()}},
+\code{\link[=sits_get_probs]{sits_get_probs()}},
+\code{\link[=sits_reclassify]{sits_reclassify()}},
+\code{\link[=sits_show_prediction]{sits_show_prediction()}},
+\code{\link[=sits_smooth]{sits_smooth()}},
+\code{\link[=sits_uncertainty]{sits_uncertainty()}},
+\code{\link[=sits_variance]{sits_variance()}}
 }
 \author{
 Rolf Simoes, \email{rolfsimoes@gmail.com}
 
 Felipe Souza, \email{felipe.souza@inpe.br}
 }
+\concept{classification}

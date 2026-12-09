@@ -18,14 +18,13 @@ NULL
 #' @return   all source names available in sits.
 .sources <- function() {
     .check_set_caller(".sources")
-    src <- names(.conf("sources"))
+    src <- .conf_names("sources")
     # source names are upper case
     src <- toupper(src)
     # post-condition
     .check_chr(src, allow_empty = FALSE, len_min = 1L)
     src
 }
-
 
 
 #' @name .source_new
@@ -152,7 +151,32 @@ NULL
     )
     url
 }
+#' @rdname source_functions
+#' @noRd
+#' @description Get the STAC version associated with a source.
+#' @return A STAC version or `NULL`.
+.source_stac_version <- function(source) {
+    .check_set_caller(".source_stac_version")
 
+    source <- toupper(source)
+    .check_source(source = source)
+
+    version <- .try(
+        .conf("sources", source, "stac_version"),
+        .default = NULL
+    )
+
+    if (!is.null(version)) {
+        .check_chr_parameter(
+            version,
+            allow_empty = FALSE,
+            len_min = 1L,
+            len_max = 1L
+        )
+    }
+
+    version
+}
 #' @title Source bands functions
 #' @name .source_bands
 #' @keywords internal
@@ -196,7 +220,7 @@ NULL
     # pre-condition
     .check_source_collection(source = source, collection = collection)
     # find the bands available in the collection
-    bands <- names(.conf("sources", source, "collections", collection, "bands"))
+    bands <- .conf_names("sources", source, "collections", collection, "bands")
     # bands names are upper case
     bands <- toupper(bands)
     # add the cloud band?
@@ -674,7 +698,6 @@ NULL
 }
 
 
-
 #' @rdname .source_collection_class_labels
 #' @noRd
 #' @description \code{.source_collection_class_labels()} fixes the
@@ -1047,6 +1070,39 @@ NULL
 .source_configure_access <- function(source, collection = NULL) {
     source <- .source_new(source = source)
     UseMethod(".source_configure_access", source)
+}
+#' @title Check the access token of a collection
+#' @name .source_check_token
+#' @keywords internal
+#' @noRd
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @description Stops if a collection with `token_vars` has no token in
+#'   the environment. A source may change this rule with its own method.
+#' @param source     Data source.
+#' @param collection Image collection.
+#' @param ...        Arguments of the methods.
+#' @return Called for side effects.
+.source_check_token <- function(source, collection, ...) {
+    source <- .source_new(source = source)
+    UseMethod(".source_check_token", source)
+}
+#' @rdname .source_check_token
+#' @noRd
+.source_check_token.default <- function(source, collection, ...) {
+    .check_set_caller(".source_check_token")
+    token <- .try(
+        .conf(
+            "sources", source,
+            "collections", collection,
+            "token_vars"
+        ),
+        .default = "NO_TOKEN"
+    )
+    # Pre-condition - try to find the access key as an environment variable
+    if (token != "NO_TOKEN") {
+        .check_env_var(token)
+    }
 }
 #' @title Adjusts date-time if required by source
 #' @noRd

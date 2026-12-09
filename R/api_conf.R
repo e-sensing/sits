@@ -45,7 +45,7 @@
             regex = "^.+=.+$",
             msg = .conf("messages", ".conf_set_options_gdal_creation")
         )
-        sits_env$config[["gdal_creation_options"]] <- gdal_creation_options
+        sits_env[["config"]][["gdal_creation_options"]] <- gdal_creation_options
     }
     # process gdalcubes_chunk_size
     if (.has(gdalcubes_chunk_size)) {
@@ -78,11 +78,11 @@
             )
         })
         # initialize sources
-        if (.has_not(sits_env[["config"]][["sources"]])) {
+        if (!.conf_exists("sources")) {
             sits_env[["config"]][["sources"]] <- sources
         }
         sits_env[["config"]][["sources"]] <- utils::modifyList(
-            sits_env[["config"]][["sources"]],
+            .conf("sources"),
             sources,
             keep.null = FALSE
         )
@@ -90,12 +90,12 @@
     # check and initialize palettes
     if (.has(colors)) {
         # initialize colors
-        if (.has_not(sits_env[["config"]][["colors"]])) {
+        if (.has_not(.conf("colors"))) {
             sits_env[["config"]][["colors"]] <- colors
         }
         # add colors
         sits_env[["config"]][["colors"]] <- utils::modifyList(
-            sits_env[["config"]][["colors"]],
+            .conf("colors"),
             colors,
             keep.null = FALSE
         )
@@ -112,6 +112,38 @@
         )
     }
     return(invisible(sits_env[["config"]]))
+}
+#' @title Add a source to the configuration of the current session
+#' @name .conf_add_source
+#' @keywords internal
+#' @noRd
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
+#' @description Define a given source configuration on-the-fly and remains
+#' available until the session ends.
+#' @param source       Data source.
+#' @param source_conf  Configuration of the data source.
+#' @return Called for side effects.
+.conf_add_source <- function(source, source_conf) {
+    # define source configuration
+    source_conf <- stats::setNames(list(source_conf), source)
+    # set source configuration
+    .conf_set_options(sources = source_conf)
+    # prepare object to save in the current session tracker
+    sources_session <- .default(sits_env[["sources_session"]], list())
+    # save extra defined sources to keep track of them until the 
+    # session ends
+    sits_env[["sources_session"]] <- utils::modifyList(sources_session, source_conf)
+    # return!
+    invisible(source)
+}
+#' @title Return the sources defined during the current session
+#' @name .conf_sources_session
+#' @keywords internal
+#' @noRd
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
+#' @return Configuration of the sources defined during the session.
+.conf_sources_session <- function() {
+    sits_env[["sources_session"]]
 }
 #' @title Return the default configuration file
 #' @name .conf_file
@@ -198,6 +230,24 @@
     # set configurations
     do.call(.conf_set_options, args = config_obj)
 }
+#' @title Loads the GDAL environment variables
+#' @name .conf_load_gdal_env
+#' @description Sets the GDAL env variables of the configuration that are not
+#' defined in the session. GDAL reads them at each open, also in the workers
+#' of parallel operations, which inherit them.
+#' @keywords internal
+#' @noRd
+#' @return Called for side effects
+.conf_load_gdal_env <- function() {
+    # get gdal configuration
+    gdal_env <- .conf("gdal_env")
+    # variables defined in the session are kept
+    is_undefined <- is.na(Sys.getenv(names(gdal_env), unset = NA))
+    if (any(is_undefined)) {
+        do.call(Sys.setenv, gdal_env[is_undefined])
+    }
+    invisible(NULL)
+}
 #' @title Return the message configuration file (only for developers)
 #' @name .conf_messages_file
 #' @keywords internal
@@ -253,9 +303,9 @@
         merge.precedence = "override"
     )
     # set the composites
-    sits_env[["composites"]] <- config_colors$composites
+    sits_env[["config"]][["composites"]] <- config_colors[["composites"]]
     # set the legends
-    sits_env[["legends"]] <- config_colors$legends
+    sits_env[["config"]][["legends"]] <- config_colors[["legends"]]
     # build the color table
     colors <- config_colors[["colors"]]
     color_table <- purrr::map2_dfr(
@@ -266,7 +316,7 @@
     )
 
     # set the color table
-    sits_env[["color_table"]] <- color_table
+    sits_env[["config"]][["color_table"]] <- color_table
 }
 #' @title Add user color table
 #' @name .conf_add_color_table
@@ -288,10 +338,10 @@
     new_colors <- dplyr::pull(color_tb, .data[["name"]])
     # remove duplicate colors
     old_color_tb <- dplyr::filter(
-        sits_env[["color_table"]],
+        .conf("color_table"),
         !(.data[["name"]] %in% new_colors)
     )
-    sits_env[["color_table"]] <- dplyr::bind_rows(old_color_tb, color_tb)
+    sits_env[["config"]][["color_table"]] <- dplyr::bind_rows(old_color_tb, color_tb)
 }
 #' @title Merge user colors with default colors
 #' @name .conf_merge_colors
@@ -302,7 +352,7 @@
 #' @return new color table
 .conf_merge_colors <- function(user_colors) {
     # get the current color table
-    color_table <- .conf_colors()
+    color_table <- .conf("color_table")
     names_user_colors <- names(user_colors)
     col_user_colors <- unname(user_colors)
     for (i in seq_along(names_user_colors)) {
@@ -318,7 +368,7 @@
             )
         }
     }
-    sits_env[["color_table"]] <- color_table
+    sits_env[["config"]][["color_table"]] <- color_table
     color_table
 }
 #' @title Merge user legends with default legends
@@ -336,17 +386,8 @@
         msg = .conf("messages", ".conf_merge_legends_user")
     )
     # check legend names do not already exist
-    .check_that(!(any(names(user_legends) %in% names(sits_env[["legends"]]))))
-    sits_env[["legends"]] <- c(sits_env[["legends"]], user_legends)
-}
-#' @title Return the default color table
-#' @name .conf_colors
-#' @keywords internal
-#' @noRd
-#' @return default color table
-#'
-.conf_colors <- function() {
-    sits_env[["color_table"]]
+    .check_that(!(any(names(user_legends) %in% .conf_names("legends"))))
+    sits_env[["config"]][["legends"]] <- c(.conf("legends"), user_legends)
 }
 #' @title Return the user configuration set in enviromental variable
 #' @name .conf_user_env_var
@@ -884,24 +925,6 @@
         )
     })
 }
-#' @title Retrieve the rstac pagination limit
-#' @name .conf_rstac_limit
-#' @keywords internal
-#' @noRd
-#' @return pagination limit to rstac output
-.conf_rstac_limit <- function() {
-    .conf("rstac_pagination_limit")
-}
-#' @title Retrieve the raster package to be used
-#' @name .conf_raster_pkg
-#' @keywords internal
-#' @noRd
-#' @return the raster package used to process raster data
-#'
-.conf_raster_pkg <- function() {
-    .conf("raster_api_package")
-}
-
 #' @title Retrieve the request package to be used
 #' @name .conf_request_pkg
 #' @keywords internal
@@ -934,7 +957,7 @@ NULL
 #' @name .conf_exists
 #' @noRd
 #' @param throw_error  Should an error be thrown if test fails?
-#' @returns  A logical value or an error if key not found and
+#' @return  A logical value or an error if key not found and
 #'   `throw_error` is `TRUE`.
 .conf_exists <- function(..., throw_error = FALSE) {
     key <- c(...)
@@ -945,9 +968,29 @@ NULL
     # Return test
     exists
 }
+#' @title Get a config value of a backend, with a default
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
+#' @noRd
+#' @description Reads a key of one backend inside the options of an
+#'   algorithm, so each backend keeps its own measured values.
+#' @param options  Path of the options of the algorithm in config
+#' @param backend  Name of the backend, a block inside the options
+#' @param key      Name of the key inside the backend block
+#' @param default  The value when the key is missing, for example
+#'   `.conf("processing_bloat_cpu")`; a value, never a key name, so a
+#'   string default is not read as a key
+#' @return The value of `options -> backend -> key` when it exists, else
+#'   `default`
+.conf_backend <- function(options, backend, key, default) {
+    if (.conf_exists(options, backend, key)) {
+        return(.conf(options, backend, key))
+    }
+    default
+}
 #' @title Get a config value based on a key
 #' @noRd
-#' @returns A value in config or an error if key does not exists.
+#' @return A value in config or an error if key does not exists.
 .conf <- function(...) {
     key <- c(...)
     # Check for key existence and throws an error if it not exists
@@ -990,7 +1033,7 @@ NULL
 #' @param source  Data source.
 #' @param collection  Collection in the data source.
 #' @param band  Band name.
-#' @returns  A logical value or an error if `source` or `collections`
+#' @return  A logical value or an error if `source` or `collections`
 #'   does not exists.
 .conf_eo_band_exists <- function(source, collection, band) {
     # source, collection, and band are uppercase
@@ -1014,7 +1057,7 @@ NULL
 #' If the band is not found, a default value will be returned from config.
 #' If neither source nor collection entries are found in configuration file,
 #' an error is thrown.
-#' @returns  A value in config.
+#' @return  A value in config.
 .conf_eo_band <- function(source, collection, band) {
     # Format band name
     band <- .band_eo(band)

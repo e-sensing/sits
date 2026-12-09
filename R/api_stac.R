@@ -120,6 +120,8 @@
     collection <- .source_collection_name(source = source, collection = collection)
     # get the URL
     url <- .source_url(source = source)
+    # get the version
+    stac_version <- .source_stac_version(source)
     # obtain the datetime parameter for STAC like parameter
     datetime <- .stac_format_datetime(start_date, end_date)
     # by default, roi is NULL
@@ -135,7 +137,10 @@
     }
     # create a query object to be searched by STAC
     rstac_query <- rstac::stac_search(
-        q = rstac::stac(url),
+        q = rstac::stac(
+            url,
+            force_version = stac_version
+        ),
         collections = collection,
         bbox = NULL,
         intersects = roi_geojson,
@@ -175,16 +180,6 @@
     # Create bbox object
     result[["bbox"]] <- c(min_x, min_y, max_x, max_y)
     result
-}
-#' @title Extract datetime from a STAC Query.
-#' @keywords internal
-#' @noRd
-#'
-#' @param stac_query Query that follows the STAC protocol.
-#' @return           List with `start_date` and `end_date` properties.
-.stac_datetime_as_dates <- function(stac_query) {
-    query_datetime <- stringr::str_split(stac_query[["params"]][["datetime"]], "/")
-    list(start_date = query_datetime[[1L]][1L], end_date = query_datetime[[1L]][2L])
 }
 #' @title Extract dates as datetime from a STAC Query.
 #' @keywords internal

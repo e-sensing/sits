@@ -82,30 +82,29 @@
     .check_that(nrow(tile) == 1)
 
 
-    # get bbox roi
-    if (!is.null(roi)) {
-        bbox_roi <- .bbox(roi, as_crs = .tile_crs(tile))
-    } else {
-        bbox_roi <- .tile_bbox(tile)
-    }
+    # the grid of the GDAL path, so both paths give the same cells
+    grid <- .reg_grid_bbox(
+        tile_bbox = .tile_bbox(tile), res = res, roi = roi
+    )
 
     # create a gdalcubes extent
     extent <- list(
-        left   = bbox_roi[["xmin"]],
-        right  = bbox_roi[["xmax"]],
-        bottom = bbox_roi[["ymin"]],
-        top    = bbox_roi[["ymax"]],
+        left   = grid[["xmin"]],
+        right  = grid[["xmax"]],
+        bottom = grid[["ymin"]],
+        top    = grid[["ymax"]],
         t0     = format(date, "%Y-%m-%d"),
         t1     = format(date, "%Y-%m-%d")
     )
 
-    # create a list of cube views
+    # nx and ny instead of dx and dy: gdalcubes then sets dx = width / nx
+    # and has no extra cell to centre on the extent
     gdalcubes::cube_view(
         extent = extent,
         srs = .cube_crs(tile),
         dt = period,
-        dx = res,
-        dy = res,
+        nx = grid[["ncols"]],
+        ny = grid[["nrows"]],
         aggregation = agg_method,
         resampling = resampling
     )
@@ -460,13 +459,16 @@
     .check_set_caller(".gc_regularize")
     # require gdalcubes package
     .check_require_packages("gdalcubes")
+    # a res wider than a tile fails here: an error in a worker is swallowed
+    # and the loop below would run again without end
+    .reg_check_res(cube = cube, res = res)
     # prepare temp_output_dir
-    temp_output_dir <- file.path(output_dir, ".sits")
+    temp_output_dir <- file.path(output_dir, ".sits", "tmp")
     if (!dir.exists(temp_output_dir)) {
         dir.create(temp_output_dir, recursive = TRUE)
     }
     # set to delete all files in temp dir
-    on.exit(unlink(list.files(temp_output_dir, full.names = TRUE)), add = TRUE)
+    on.exit(unlink(temp_output_dir, recursive = TRUE), add = TRUE)
     if (.has_not(timeline)) {
         # timeline of intersection
         timeline <- .gc_get_valid_timeline(cube, period = period)
@@ -485,18 +487,26 @@
         period = period,
         roi = roi
     )
-    # start processes
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # does a local cube exist
     local_cube <- tryCatch(
         {
-            sits_cube(
+            .local_raster_cube(
                 source = .cube_source(cube),
                 collection = .cube_collection(cube),
-                data_dir = temp_output_dir,
+                data_dir = output_dir,
+                parse_info = c("X1", "X2", "tile", "band", "date"),
+                delim = "_",
+                tiles = .cube_tiles(cube),
+                bands = .cube_bands(cube, FALSE),
+                start_date = timeline[[1L]],
+                end_date = timeline[[length(timeline)]],
                 multicores = multicores,
-                progress = progress
+                progress = progress,
+                check_bands = FALSE,
+                check_tiles = FALSE
             )
         },
         error = function(e) {
@@ -504,10 +514,13 @@
         }
     )
     # find the tiles that have not been processed yet
+    processed_cube <- NULL
     jobs <- .gc_missing_tiles(
         cube = cube,
         local_cube = local_cube,
-        timeline = timeline
+        processed_cube = processed_cube,
+        timeline = timeline,
+        output_dir = output_dir
     )
     # recovery mode
     finished <- length(jobs) == 0
@@ -533,16 +546,9 @@
             tile <- dplyr::filter(cube, .data[["tile"]] == !!tile_name)
 
             # filter roi
-            tile_roi <- NULL
-
-            if (.has(roi)) {
-                tile_sf <- .cube_as_sf(tile)
-                tile_roi <- .intersection(tile_sf, roi)
-
-                # skip tile if there is no intersection with roi
-                if (nrow(tile_roi) == 0) {
-                    return(NULL)
-                }
+            if (.has(roi) &&
+                nrow(.intersection(.cube_as_sf(tile), roi)) == 0) {
+                return(NULL)
             }
 
             # post-condition
@@ -553,10 +559,12 @@
             # create an image collection
             .gc_create_database_stac(cube = tile, path_db = path_db)
             # create a gdalcubes::cube_view
+            # the grid takes the ROI in the CRS of the tile, as the GDAL
+            # path does
             cube_view <- .gc_create_cube_view(
                 tile = tile,
                 period = period,
-                roi = tile_roi,
+                roi = roi,
                 res = res,
                 date = date,
                 agg_method = "first",
@@ -609,14 +617,22 @@
         }, progress = progress)
 
         # create local cube from files in output directory
-        local_cube <- tryCatch(
+        processed_cube <- tryCatch(
             {
-                sits_cube(
+                .local_raster_cube(
                     source = .cube_source(cube),
                     collection = .cube_collection(cube),
                     data_dir = temp_output_dir,
+                    parse_info = c("X1", "X2", "tile", "band", "date"),
+                    delim = "_",
+                    tiles = .cube_tiles(cube),
+                    bands = .cube_bands(cube, FALSE),
+                    start_date = timeline[[1L]],
+                    end_date = timeline[[length(timeline)]],
                     multicores = multicores,
-                    progress = FALSE
+                    progress = FALSE,
+                    check_bands = FALSE,
+                    check_tiles = FALSE
                 )
             },
             error = function(e) {
@@ -628,7 +644,9 @@
         jobs <- .gc_missing_tiles(
             cube = cube,
             local_cube = local_cube,
-            timeline = timeline
+            processed_cube = processed_cube,
+            timeline = timeline,
+            output_dir = output_dir
         )
 
         # have we finished?
@@ -661,22 +679,47 @@
             )
 
             # show message
-            message("tiles", msg, "are missing or malformed", "
-                    and will be reprocessed.")
+            message(sprintf(.conf("messages", ".gc_missing_msg"), msg))
 
-            # remove cache
-            .parallel_stop()
-            .parallel_start(workers = multicores)
+            # To clear GDAL cache: must restart cluster...
+            # BUT: a function should only destroy a resource if it
+            #   created that resource.
+            if (started) {
+                .parallel_stop(TRUE)
+                .parallel_start(workers = multicores)
+            } else {
+                stop(sprintf(.conf("messages", ".gc_missing_error"), msg))
+            }
         }
     }
     # Crop files
-    local_cube <- .crop(
-        cube = local_cube,
-        roi = roi,
-        multicores = multicores,
-        output_dir = output_dir,
-        progress = progress
-    )
+    if (!is.null(processed_cube)) {
+        # -tap keeps the cells of the grid; -crop_to_cutline alone keeps
+        # only the cells wholly inside the ROI
+        .crop(
+            cube = processed_cube,
+            roi = roi,
+            multicores = multicores,
+            output_dir = output_dir,
+            progress = progress,
+            gdal_params = list("-tap" = TRUE, "-tr" = list(res, res))
+        )
+        local_cube <- .local_raster_cube(
+            source = .cube_source(cube),
+            collection = .cube_collection(cube),
+            data_dir = output_dir,
+            parse_info = c("X1", "X2", "tile", "band", "date"),
+            delim = "_",
+            tiles = .cube_tiles(cube),
+            bands = .cube_bands(cube, FALSE),
+            start_date = timeline[[1L]],
+            end_date = timeline[[length(timeline)]],
+            multicores = multicores,
+            progress = FALSE,
+            check_bands = FALSE,
+            check_tiles = FALSE
+        )
+    }
     return(local_cube)
 }
 
@@ -705,12 +748,13 @@
 #' @keywords internal
 #' @noRd
 #' @param cube     Original cube to be regularized.
-#' @param gc_cube  Regularized cube (may be missing tiles).
+#' @param local_cube  Regularized local cube (may be missing tiles).
+#' @param processed_cube  Regularized processed cube.
 #' @param timeline Timeline used by gdalcubes for regularized cube
-#' @param period   Period of timeline regularization.
+#' @param output_dir   Output directory used to checked files
 #'
 #' @return         Tiles that are missing from the regularized cube.
-.gc_missing_tiles <- function(cube, local_cube, timeline) {
+.gc_missing_tiles <- function(cube, local_cube, processed_cube, timeline, output_dir) {
     # do a cross product on tiles and bands
     tiles_bands_times <- unlist(slider::slide(cube, function(tile) {
         bands <- .cube_bands(tile, add_cloud = FALSE)
@@ -723,46 +767,62 @@
             })
     }), recursive = FALSE)
 
-    # if regularized cube does not exist, return all tiles from original cube
-    if (is.null(local_cube)) {
-        return(tiles_bands_times)
-    }
-
-    # do a cross product on tiles and bands
-    gc_tiles_bands_times <- unlist(slider::slide(local_cube, function(tile) {
-        bands <- .cube_bands(tile, add_cloud = FALSE)
-        tidyr::expand_grid(
-            tile = .cube_tiles(tile), band = bands,
-            time = timeline
-        ) |>
-            purrr::pmap(function(tile, band, time) {
-                list(tile, band, time)
+    # Get local cube tiles, bands and times
+    local_tiles_bands_times <- NULL
+    if (!is.null(local_cube)) {
+        # do a cross product on tiles and bands
+        local_tiles_bands_times <- unlist(slider::slide(local_cube, function(tile) {
+            purrr::pmap(tile$file_info[[1L]][, c("band", "date", "path")], function(band, date, path) {
+                list(tile$tile, band, date, path)
             })
-    }), recursive = FALSE)
+        }), recursive = FALSE)
+    }
+    valids <- vapply(local_tiles_bands_times, function(x) {
+        valid <- .raster_is_valid(x[[4L]], output_dir)
+        if (!valid) unlink(x[[4L]])
+        valid
+    }, logical(1L))
+    local_tiles_bands_times <- lapply(
+        local_tiles_bands_times,
+        function(x) {
+            x[c(1L, 2L, 3L)]
+        }
+    )[valids]
 
-    # first, include tiles and bands that have not been processed
+    # Get processed cube tiles, bands and times
+    proc_tiles_bands_times <- NULL
+    if (!is.null(processed_cube)) {
+        # do a cross product on tiles and bands
+        proc_tiles_bands_times <- unlist(slider::slide(processed_cube, function(tile) {
+            purrr::pmap(tile$file_info[[1L]][, c("band", "date", "path")], function(band, date, path) {
+                list(tile$tile, band, date, path)
+            })
+        }), recursive = FALSE)
+    }
+    valids <- vapply(
+        proc_tiles_bands_times,
+        function(x) {
+            valid <- .raster_is_valid(x[[4L]], output_dir)
+            if (!valid) unlink(x[[4L]])
+            valid
+        }, logical(1L)
+    )
+
+    proc_tiles_bands_times <- lapply(
+        proc_tiles_bands_times,
+        function(x) {
+            x[c(1L, 2L, 3L)]
+        }
+    )[valids]
+
+    # merge local and processed entries
+    gc_tiles_bands_times <- c(local_tiles_bands_times, proc_tiles_bands_times)
+
+    # include tiles and bands that have not been processed
     miss_tiles_bands_times <-
         tiles_bands_times[!tiles_bands_times %in% gc_tiles_bands_times]
 
-    # second, include tiles and bands that have been processed
-    proc_tiles_bands_times <-
-        tiles_bands_times[tiles_bands_times %in% gc_tiles_bands_times]
-
-    # do all tiles and bands in local_cube have the same timeline as
-    # the original cube?
-    bad_timeline <- purrr::pmap_lgl(
-        purrr::transpose(proc_tiles_bands_times),
-        function(tile, band, date) {
-            tile <- local_cube[local_cube[["tile"]] == tile, ]
-            tile <- .select_raster_cube(tile, bands = band)
-            !date %in% .tile_timeline(tile)
-        }
-    )
-
-    # update malformed processed tiles and bands
-    proc_tiles_bands_times <- proc_tiles_bands_times[bad_timeline]
-
     # return all tiles from the original cube
     # that have not been processed or regularized correctly
-    unique(c(miss_tiles_bands_times, proc_tiles_bands_times))
+    miss_tiles_bands_times
 }

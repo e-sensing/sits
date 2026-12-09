@@ -4,12 +4,16 @@
 \alias{sits_train}
 \title{Train classification models}
 \usage{
-sits_train(samples, ml_method = sits_svm())
+sits_train(samples, ml_method = sits_rfor(), threads = NULL)
 }
 \arguments{
 \item{samples}{Time series with the training samples.}
 
 \item{ml_method}{Machine learning method.}
+
+\item{threads}{Number of torch threads for training
+(integer, or NULL to use the available CPUs).
+Ignored when torch has no OpenMP (macOS).}
 }
 \value{
 Model fitted to input data
@@ -82,6 +86,12 @@ if (sits_run_examples()) {
     )
 }
 }
+\seealso{
+Other model training:
+\code{\link[=sits_model_export]{sits_model_export()}},
+\code{\link[=sits_tuning]{sits_tuning()}},
+\code{\link[=sits_tuning_hparams]{sits_tuning_hparams()}}
+}
 \author{
 Rolf Simoes, \email{rolfsimoes@gmail.com}
 
@@ -89,3 +99,4 @@ Gilberto Camara, \email{gilberto.camara@inpe.br}
 
 Alexandre Ywata de Carvalho, \email{alexandre.ywata@ipea.gov.br}
 }
+\concept{model training}

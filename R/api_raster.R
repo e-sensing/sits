@@ -1,11 +1,3 @@
-#' @title Supported raster packages
-#' @keywords internal
-#' @noRd
-#' @return   Names of raster packages supported by sits
-.raster_supported_packages <- function() {
-    "terra"
-}
-
 #' @title Convert internal data type to gdal data type
 #' @name .raster_gdal_datatype
 #' @keywords internal
@@ -83,6 +75,20 @@
     terra::values(x = rast) <- as.matrix(values)
     rast
 }
+#' @title Raster package internal init values function
+#' @name .raster_init_value
+#' @keywords internal
+#' @noRd
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#'
+#' @param rast   raster package object
+#' @param value  Value to initialize the raster
+#' @param ...     additional parameters to be passed to raster package
+#'
+#' @return        Raster object
+.raster_init_value <- function(rast, value, ...) {
+    terra::init(x = rast, fun = value)
+}
 #' @title Raster package internal get values for rasters in memory
 #' @name .raster_values_mem
 #' @keywords internal
@@ -156,7 +162,7 @@
 #'
 #' @param rast           A raster object.
 #' @param block           Individual block that will be processed.
-#' @param band            A numeric band index used to read bricks.
+#' @param band            Index of the layer to read, starting at 1.
 #' @param n               Number of values to extract.
 #' @param sampling_window Window size to collect a point (in pixels).
 #'
@@ -182,7 +188,7 @@
         x = values,
         nrows = block[["nrows"]],
         ncols = block[["ncols"]],
-        band = 0L,
+        band = band - 1L,
         window_size = sampling_window
     )
     samples_tb <- C_max_sampling(
@@ -296,6 +302,11 @@
 #'
 #' @return Raster package object
 .raster_rast <- function(rast, nlayers = 1L, ...) {
+    # A list of SpatRaster objects is combined into a single multi-layer
+    # raster; nlayers does not apply in this case.
+    if (is.list(rast)) {
+        return(suppressWarnings(terra::rast(x = rast, ...)))
+    }
     suppressWarnings(
         terra::rast(x = rast, nlyrs = nlayers, ...)
     )
@@ -315,6 +326,20 @@
     .check_set_caller(".raster_open_vect")
     terra::vect(sf_object, ...)
 }
+#' @title Rasterize a vector object onto a raster template
+#' @name .raster_rasterize
+#' @keywords internal
+#' @noRd
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#'
+#' @param vect  SpatVector object to rasterize
+#' @param rast  template raster object
+#' @param ...   additional parameters to be passed to raster package
+#'
+#' @return Raster package object
+.raster_rasterize <- function(vect, rast, ...) {
+    terra::rasterize(x = vect, y = rast, ...)
+}
 #' @title Raster package internal open raster function
 #' @name .raster_open_rast
 #' @keywords internal
@@ -328,13 +353,37 @@
 .raster_open_rast <- function(file, ...) {
     # set caller to show in errors
     .check_set_caller(".raster_open_rast")
-    rast <- suppressWarnings(
-        terra::rast(x = .file_path_expand(file), ...)
-    )
+    file <- .file_path_expand(file)
+    open_rast <- function() {
+        suppressWarnings(terra::rast(x = file, ...))
+    }
+    rast <- .try(open_rast(), .default = NULL)
+    # a second try gives the error of terra; GDAL keeps a failed remote
+    # open in its cache, so the server is asked again only after it is
+    # cleared
+    if (is.null(rast)) {
+        if (.file_is_remote(file)) {
+            .raster_clear_vsi_cache()
+        }
+        rast <- open_rast()
+    }
     .check_null_parameter(rast)
     # remove gain and offset applied by terra
     terra::scoff(rast) <- NULL
     rast
+}
+
+#' @title Clear the cache of GDAL for remote files
+#' @name .raster_clear_vsi_cache
+#' @keywords internal
+#' @noRd
+#' @description Closes the connections that GDAL keeps to remote files, which
+#' the exit of R writes to once their server closed them (SIGPIPE), and
+#' forgets the files that failed to open.
+#' @return No value, called for side effects.
+.raster_clear_vsi_cache <- function() {
+    terra::clearVSIcache()
+    invisible(NULL)
 }
 
 #' @title Raster package internal write raster file function
@@ -754,27 +803,6 @@
 .raster_yres <- function(rast, ...) {
     terra::yres(x = rast)
 }
-#' @name .raster_scale
-#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
-#' @keywords internal
-#' @noRd
-#' @param rast    raster package object
-#' @param ...      additional parameters to be passed to raster package
-#' @return         scale of values in raster object
-.raster_scale <- function(rast, ...) {
-    # check value
-    i <- 1L
-    while (is.na(rast[i])) {
-        i <- i + 1L
-    }
-    value <- rast[i]
-    if (value > 1.0 && value <= 10000L) {
-        scale_factor <- 0.0001
-    } else {
-        scale_factor <- 1.0
-    }
-    scale_factor
-}
 #' @name .raster_crs
 #' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
 #' @keywords internal
@@ -834,16 +862,6 @@
         xres = .raster_xres(rast),
         yres = .raster_yres(rast)
     )
-}
-#' @name .raster_extent_bbox
-#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
-#' @keywords internal
-#' @noRd
-#' @param xmin,xmax,ymin,ymax numeric vector with bounding box
-#' @return        a Spatial Extent object
-.raster_extent_bbox <- function(xmin, xmax, ymin, ymax) {
-    # return a Spatial Extent
-    terra::ext(xmin, xmax, ymin, ymax)
 }
 #' @name .raster_extent_rast
 #' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
@@ -953,6 +971,16 @@
 .raster_cell_from_rowcol <- function(rast, row, col) {
     terra::cellFromRowCol(rast, row, col)
 }
+#' @title Return number of cells in a raster
+#' @keywords internal
+#' @noRd
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#'
+#' @param rast  raster package object
+#' @return      number of cells
+.raster_ncell <- function(rast) {
+    terra::ncell(rast)
+}
 #' @title Return XY values given a cell
 #' @keywords internal
 #' @noRd
@@ -964,21 +992,18 @@
 .raster_xy_from_cell <- function(rast, cell) {
     terra::xyFromCell(rast, cell)
 }
-#' @title Return quantile value given an raster
+#' @title Change the coordinate reference system
 #' @keywords internal
 #' @noRd
 #' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
 #'
-#' @param rast    raster package object
-#' @param quantile quantile value
-#' @param na.rm    Remove NA values?
-#' @param ...      additional parameters
-#'
-#' @return numeric values representing raster quantile.
-.raster_quantile <- function(rast, quantile, na.rm = TRUE, ...) {
-    terra::global(rast, fun = terra::quantile, probs = quantile, na.rm = na.rm)
+#' @param xy     matrix with XY coordinates
+#' @param from   original projection
+#' @param to     destination projection
+#' @return       matrix of x and y coordinates
+.raster_project_xy <- function(xy, from, to) {
+    terra::project(xy, from, to)
 }
-
 #' @title Return row value given an Y coordinate
 #' @keywords internal
 #' @noRd
@@ -1175,95 +1200,64 @@
     }
     return(invisible(out_files))
 }
-#' @title Clone an existing raster
-#' @name .raster_clone
-#' @keywords internal
-#' @noRd
-#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
-#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
-#'
-#' @param file          Raster file to use for template
-#' @param nlayers       Number of layers in output file
-#'
-#' @return cloned raster object
-#'
-.raster_clone <- function(file, nlayers = NULL) {
-    rast <- .raster_open_rast(file = file)
-
-    if (is.null(nlayers)) {
-        nlayers <- .raster_nlayers(rast = rast)
-    }
-    rast <- .raster_rast(rast = rast, nlayers = nlayers, vals = NA)
-
-    return(rast)
-}
 #' @title Check if raster is valid
 #' @name .raster_is_valid
 #' @keywords internal
 #' @noRd
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
 #' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #'
-#' @param files         Raster files
-#' @param output_dir    Output file
+#' @param files       Raster files
+#' @param output_dir  Where to search for cache marker files
 #'
-#' @return boolean value
-#'
+#' @return boolean vector indicating which file is missing/corrupted
 .raster_is_valid <- function(files, output_dir = NULL) {
-    # resume processing in case of failure
-    if (!all(file.exists(files))) {
-        return(FALSE)
-    }
-    # check if files were already checked before
+    files <- normalizePath(files, mustWork = FALSE)
+    exists <- file.exists(files)
     checked_files <- NULL
-    checked <- logical(0L)
+
+    # check if files were already checked before
+    checked <- rep(FALSE, length(files))
     if (!is.null(output_dir)) {
         checked_files <- .file_path(
-            ".check", .file_sans_ext(files),
-            ext = ".txt",
+            .file_base(files),
+            ext = ".check",
             output_dir = file.path(output_dir, ".sits"),
             create_dir = TRUE
         )
         checked <- file.exists(checked_files)
     }
-    files <- files[!files %in% checked]
-    if (length(files) == 0L) {
-        return(TRUE)
-    }
-    # try to open the file
-    rast <- .try(
-        {
-            .raster_open_rast(files)
-        },
-        .default = {
-            unlink(files)
-            NULL
+
+    validate_one <- function(i) {
+        if (!exists[i]) {
+            return(FALSE)
         }
-    )
-    # File is not valid
-    if (is.null(rast)) {
-        return(FALSE)
-    }
-    # if file can be opened, check if the result is correct
-    # this file will not be processed again
-    # Verify if the raster is corrupted
-    check <- .try(
-        {
-            rast[.raster_ncols(rast) * .raster_nrows(rast)]
-            TRUE
-        },
-        .default = {
-            unlink(files)
-            FALSE
+        if (checked[i]) {
+            return(TRUE)
         }
-    )
-    # Update checked files
-    checked_files <- checked_files[!checked]
-    if (.has(checked_files) && check) {
-        for (file in checked_files) cat(file = file)
+
+        f <- files[i]
+
+        is_ok <- .try(
+            {
+                .raster_read_rast(files = f)
+                TRUE
+            },
+            .default = FALSE
+        )
+
+        if (is_ok && !is.null(checked_files)) {
+            marker <- checked_files[i]
+            tmp <- paste0(marker, ".tmp_", Sys.getpid())
+            cat("", file = tmp)
+            file.rename(tmp, marker)
+        }
+
+        is_ok
     }
-    # Return check
-    check
+
+    vapply(seq_along(files), validate_one, logical(1))
 }
 #' @title Write block of raster
 #' @name .raster_write_block
@@ -1313,7 +1307,7 @@
             rast = rast,
             values = values[, cols]
         )
-        # If no crop_block provided write the probabilities to a raster file
+        # If no crop_block provided write the values to a raster file
         if (is.null(crop_block)) {
             .raster_write_rast(
                 rast = rast, file = file, data_type = data_type,
@@ -1355,6 +1349,7 @@
         rast = rast,
         crs = "EPSG:3857"
     )
+
     # get scale and offset
     band_scale <- .scale(band_conf)
     band_offset <- .offset(band_conf)

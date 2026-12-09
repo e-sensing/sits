@@ -31,7 +31,8 @@
 #'                           training stops.
 #' @param min_delta	         Minimum improvement in loss function
 #'                           to reset the patience counter.
-#' @param seed               Seed for random values.
+#' @param seed               Integer seed for the random numbers. The same seed
+#'                           gives the same result.
 #' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
 #' @return                   A torch mlp model to be used for classification.
 #'
@@ -98,6 +99,7 @@
 #'     # plot the labelled cube
 #'     plot(label_cube)
 #' }
+#' @family machine learning
 #' @export
 #'
 sits_mlp <- function(samples = NULL,
@@ -110,11 +112,11 @@ sits_mlp <- function(samples = NULL,
                          eps = 1e-08,
                          weight_decay = 1.0e-06
                      ),
-                     epochs = 100L,
-                     batch_size = 64L,
+                     epochs = 150L,
+                     batch_size = 128L,
                      validation_split = 0.2,
                      patience = 20L,
-                     min_delta = 0.01,
+                     min_delta = 0.005,
                      seed = NULL,
                      verbose = FALSE) {
     # set caller for error msg
@@ -124,11 +126,13 @@ sits_mlp <- function(samples = NULL,
     # documentation mode? verbose is FALSE
     verbose <- .message_verbose(verbose)
     # Function that trains a torch model based on samples
-    train_fun <- function(samples) {
+    train_fun <- function(samples, embedding_dim = NULL) {
         # does not support working with DEM or other base data
         if (inherits(samples, "sits_base")) {
             stop(.conf("messages", "sits_train_base_data"), call. = FALSE)
         }
+        # Verifies if torch package is installed
+        .check_require_packages("torch")
         # Add a global variable for 'self'
         self <- NULL
         # Check validation_split parameter if samples_validation is not passed
@@ -140,19 +144,19 @@ sits_mlp <- function(samples = NULL,
             samples = samples, epochs = epochs,
             batch_size = batch_size, layers = layers,
             dropout_rates = dropout_rates, patience = patience,
-            min_delta = min_delta, verbose = verbose
+            min_delta = min_delta,
+            embedding_dim = embedding_dim,
+            verbose = verbose
         )
         # Other pre-conditions:
         .check_int_parameter(seed, allow_null = TRUE)
+        # Draw from the stream of this training
+        rng_exit <- .rng_enter(seed)
+        on.exit(rng_exit(), add = TRUE)
 
-        # Check opt_hparams
-        # Get parameters list and remove the 'param' parameter
-        optim_params_function <- formals(optimizer)[-1L]
-        .check_opt_hparams(opt_hparams, optim_params_function)
-        optim_params_function <- utils::modifyList(
-            x = optim_params_function,
-            val = opt_hparams
-        )
+        # Get optimizer hyperparameters
+        optim_params_function <- .torch_optim_params(optimizer, opt_hparams)
+        # Extract sample metadata and normalization statistics
         # Samples labels
         labels <- .samples_labels(samples)
         # Samples bands
@@ -164,21 +168,40 @@ sits_mlp <- function(samples = NULL,
         names(code_labels) <- labels
         # # Data normalization
         ml_stats <- .samples_stats(samples)
-
         # Organize train and the test data
-        train_test_data <- .torch_train_test_samples(
-            samples = samples,
-            samples_validation = samples_validation,
-            ml_stats = ml_stats,
-            labels = labels,
-            code_labels = code_labels,
-            timeline = timeline,
-            bands = bands,
-            validation_split = validation_split
-        )
-        # Obtain the train and the test data
-        train_samples <- train_test_data[["train_samples"]]
-        test_samples <- train_test_data[["test_samples"]]
+        train_samples <- .predictors(samples)
+        feats <- .pred_features_normalize(train_samples, stats = ml_stats)
+        .pred_features(train_samples) <- feats
+        # Post condition: is predictor data valid?
+        .check_predictors(pred = train_samples, samples = samples)
+        # Are there samples for validation?
+        if (!is.null(samples_validation)) {
+            .check_samples_validation(
+                samples_validation = samples_validation, labels = labels,
+                timeline = timeline, bands = bands
+            )
+            # Test samples are extracted from validation data
+            test_samples <- .predictors(samples_validation)
+            feats <- .pred_features_normalize(test_samples, stats = ml_stats)
+            .pred_features(test_samples) <- feats
+        } else {
+            # Split the data into training and validation data sets
+            # Create partitions different splits of the input data
+            test_samples <- .pred_sample(
+                pred = train_samples, frac = validation_split
+            )
+            # Remove the lines used for validation
+            sel <- !train_samples[["sample_id"]] %in%
+                test_samples[["sample_id"]]
+            train_samples <- train_samples[sel, ]
+        }
+        # Shuffle the data
+        train_samples <- train_samples[sample(
+            nrow(train_samples), nrow(train_samples)
+        ), ]
+        test_samples <- test_samples[sample(
+            nrow(test_samples), nrow(test_samples)
+        ), ]
 
         # Organize data for model training
         train_x <- as.matrix(.pred_features(train_samples))
@@ -188,9 +211,8 @@ sits_mlp <- function(samples = NULL,
         test_y <- unname(code_labels[.pred_references(test_samples)])
         # Create a torch seed (we define a new variable to allow users
         # to access this seed number from the model environment)
-        torch_seed <- .torch_seed(seed)
-        # Set torch seed
-        torch::torch_manual_seed(torch_seed)
+        torch_seed <- .torch_set_seed()
+
         # Define the MLP architecture
         mlp_model <- torch::nn_module(
             initialize = function(num_pred, layers, dropout_rates, y_dim) {
@@ -213,8 +235,13 @@ sits_mlp <- function(samples = NULL,
                     }
                 }
                 # add output layer
-                tensors[[length(tensors) + 1L]] <-
-                    torch::nn_linear(layers[length(layers)], y_dim)
+                if (!.has(embedding_dim)) {
+                    tensors[[length(tensors) + 1L]] <-
+                        torch::nn_linear(layers[length(layers)], y_dim)
+                } else {
+                    tensors[[length(tensors) + 1L]] <-
+                        torch::nn_linear(layers[length(layers)], embedding_dim)
+                }
                 # softmax is done externally
                 # create a sequential module that calls the layers
                 self$model <- torch::nn_sequential(!!!tensors)
@@ -223,8 +250,19 @@ sits_mlp <- function(samples = NULL,
                 self$model(x)
             }
         )
+
+        # return encoder model
+        if (.has(embedding_dim)) {
+            return(mlp_model(
+                num_pred = ncol(train_x),
+                layers = layers,
+                dropout_rates = dropout_rates,
+                y_dim = length(code_labels)
+            ))
+        }
         # Train with CPU or GPU?
         cpu_train <- .torch_cpu_train()
+        # Train the model using luz (MLP uses only early stopping)
         # Train the model using luz
         torch_model <-
             luz::setup(
@@ -254,49 +292,59 @@ sits_mlp <- function(samples = NULL,
                 accelerator = luz::accelerator(cpu = cpu_train),
                 verbose = verbose
             )
+        # remove data used for training
+        force(rm(train_samples, test_samples,
+                 train_y, train_x, test_y, test_x))
+        gc()
         # Serialize model
-        serialized_model <- .torch_serialize_model(torch_model[["model"]])
-
+        serialized_model <- force(.torch_serialize_model(torch_model$model))
         # Function that predicts labels of input values
         predict_fun <- function(values) {
             # Verifies if torch package is installed
             .check_require_packages("torch")
-            # Set torch threads to 1
-            suppressWarnings(torch::torch_set_num_threads(1L))
             # Unserialize model
-            torch_model[["model"]] <- .torch_unserialize_model(serialized_model)
-            # Performs data normalization
-            values <- .pred_normalize(pred = values, stats = ml_stats)
-            # Transform input into matrix
-            values <- as.matrix(values)
-            # CPU or GPU classification?
-            if (.torch_gpu_classification()) {
-                # Get batch size
-                batch_size <- sits_env[["batch_size"]]
-                # Transform the input array to a dataset
-                values <- .torch_as_dataset(values)
-                # Transform to a dataloader to use the batch size
-                values <- torch::dataloader(values, batch_size = batch_size)
-                # Do GPU classification
-                values <- .try(
-                    stats::predict(object = torch_model, values),
-                    .msg_error = .conf("messages", ".check_gpu_memory_size")
+            torch_model$model <- .torch_unserialize_model(
+                model = torch_model$model,
+                raw = serialized_model
+            )
+            # Use dataloader?
+            if (.torch_use_dataloader(values)) {
+                # Predict!
+                values <- .torch_predict_chunks(
+                    torch_model = torch_model,
+                    dataset = values[["dataset"]],
+                    callback = values[["callback"]]
                 )
+                # Prepare results
+                values <- unlist(values)
             } else {
+                # Transform input into a 3D tensor
+                n_samples <- nrow(values)
+                n_times <- .samples_ntimes(samples)
+                n_bands <- length(bands)
+                # Performs data normalization
+                values <- .pred_features_normalize(values, stats = ml_stats)
+                # Transform input into matrix
+                values <- as.matrix(values)
                 # CPU classification
-                values <- stats::predict(object = torch_model, values)
+                values <- stats::predict(
+                    object = torch_model,
+                    newdata = values,
+                    accelerator = luz::accelerator(cpu = TRUE)
+                )
+                # Convert from tensor to array
+                values <- torch::as_array(values)
+                # Update the columns names to labels
+                colnames(values) <- labels
             }
-            # Convert from tensor to array
-            values <- torch::as_array(values)
-            # Update the columns names to labels
-            colnames(values) <- labels
+            # Return!
             values
         }
         # Set model class
         predict_fun <- .set_class(
             predict_fun, "torch_model", "sits_model", class(predict_fun)
         )
-        predict_fun
+        .ml_model_compact(predict_fun)
     }
     # If samples is informed, train a model and return a predict function
     # Otherwise give back a train function to train model further

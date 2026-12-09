@@ -87,6 +87,7 @@
 #'      To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -99,9 +100,16 @@
 #'      in WGS84 requires the \code{crs} parameter to be specified.
 #'      \code{sits_regularize()} function will crop the images
 #'      that contain the region of interest().
+#'      NOTE: Make sure to inform \code{roi} with valid geometries.
+#'      \code{sits} will drop the use of \code{roi} if it contains
+#'      invalid geometries.
 #'
 #'      The optional \code{tiles} parameter indicates which tiles of the
-#'      input cube will be used for regularization.
+#'      input cube will be used for regularization. When \code{grid_system}
+#'      is informed, \code{tiles} may be combined with \code{roi} to
+#'      further restrict which target grid tiles are produced (only tiles
+#'      that both intersect \code{roi} and are listed in \code{tiles} are
+#'      kept).
 #'
 #'      The \code{grid_system} parameter allows the user to
 #'      reproject the files to a grid system which is
@@ -119,16 +127,21 @@
 #'     s2_cube_open <- sits_cube(
 #'         source = "AWS",
 #'         collection = "SENTINEL-2-L2A",
-#'         tiles = c("20LKP", "20LLP"),
+#'         tiles = "20LKP",
 #'         bands = c("B8A", "CLOUD"),
 #'         start_date = "2018-10-01",
 #'         end_date = "2018-11-01"
 #'     )
-#'     # regularize the cube
+#'     # regularize a small region of the cube
+#'     roi <- c(
+#'         "lon_min" = -65.29, "lon_max" = -65.19,
+#'         "lat_min" = -10.49, "lat_max" = -10.39
+#'     )
 #'     rg_cube <- sits_regularize(
 #'         cube = s2_cube_open,
 #'         period = "P16D",
 #'         res = 60,
+#'         roi = roi,
 #'         multicores = 2,
 #'         output_dir = tempdir()
 #'     )
@@ -145,7 +158,7 @@
 #'         orbit = "descending",
 #'         roi = roi,
 #'         start_date = "2020-06-01",
-#'         end_date = "2020-09-28"
+#'         end_date = "2020-07-01"
 #'     )
 #'     # regularize the cube
 #'     rg_cube <- sits_regularize(
@@ -158,6 +171,7 @@
 #'     )
 #' }
 #'
+#' @family data cube management
 #' @export
 sits_regularize <- function(cube, ...) {
     .check_set_caller("sits_regularize")
@@ -195,23 +209,18 @@ sits_regularize.raster_cube <- function(cube, ...,
     progress <- .message_progress(progress)
     # Does cube contain cloud band? If not, issue a warning
     .message_warnings_regularize_cloud(cube)
+    # Manage s2 geometry
+    # hold s2 status
+    s2_status <- sf::sf_use_s2()
+    # Disable for planar geometry operations used during regularization
+    suppressMessages(sf::sf_use_s2(FALSE))
+    # Before exit, restore s2 status
+    on.exit(suppressMessages(sf::sf_use_s2(s2_status)))
+    # Apply class-specific geometry settings
+    cube <- .cube_geometry_use_s2(cube, FALSE)
     # ROI and tiles
-    if (.has(roi) || .has(tiles)) {
-        .check_roi_tiles(roi, tiles)
-    }
-    if (.has(roi)) {
-        # standardize roi as sf
-        roi <- .roi_as_sf(roi, default_crs = crs)
-
-        # get cube as sf
-        cube_sf <- .cube_as_sf(cube)
-
-        # check if roi intersects with cube
-        .check_that(any(.intersects(cube_sf, roi)))
-    }
-    if (.has_not(roi) && .has_not(tiles)) {
-        roi <- .cube_as_sf(cube)
-    }
+    roi <- .reg_roi_prepare(roi, cube, default_crs = crs)
+    .check_roi_tiles(roi, tiles, allow_both = TRUE)
     # Convert input cube to the user's provided grid system
     if (.has(grid_system)) {
         .check_grid_system(grid_system)
@@ -224,7 +233,7 @@ sits_regularize.raster_cube <- function(cube, ...,
             )
         )
         .check_that(nrow(cube) > 0,
-            msg = .conf("messages", "sits_regularize_roi")
+                    msg = .conf("messages", "sits_regularize_roi")
         )
     }
     if (.has(timeline)) {
@@ -272,16 +281,19 @@ sits_regularize.sar_cube <- function(cube, ...,
     if (.has(grid_system)) {
         .check_grid_system(grid_system)
     }
-    # deal for ROI and tiles
-    if (.has(roi) || .has(tiles)) {
-        .check_roi_tiles(roi, tiles)
-    }
+    # Manage s2 geometry
+    # hold s2 status
+    s2_status <- sf::sf_use_s2()
+    # Disable for planar geometry operations used during regularization
+    suppressMessages(sf::sf_use_s2(FALSE))
+    # Before exit, restore s2 status
+    on.exit(suppressMessages(sf::sf_use_s2(s2_status)), add = TRUE)
+    # deal with ROI and tiles
     if (.has(roi)) {
         roi <- .roi_as_sf(roi, default_crs = crs)
     }
-    if (.has_not(roi) && .has_not(tiles)) {
-        roi <- .cube_as_sf(cube)
-    }
+    roi_cube <- .reg_roi_prepare(roi, cube, default_crs = crs)
+    .check_roi_tiles(roi_cube, tiles, allow_both = TRUE)
     if (.has(timeline)) {
         timeline <- .as_date(timeline)
     }
@@ -289,20 +301,15 @@ sits_regularize.sar_cube <- function(cube, ...,
     cube <- .reg_tile_convert(
         cube = cube,
         grid_system = grid_system,
-        roi = roi,
+        roi = roi_cube,
         tiles = tiles
     )
     .check_that(nrow(cube) > 0,
-        msg = .conf("messages", "sits_regularize_roi")
+                msg = .conf("messages", "sits_regularize_roi")
     )
-    # Filter tiles
-    if (is.character(tiles)) {
-        cube <- .cube_filter_tiles(cube, tiles)
-    }
-    # Display warning message in case STAC cube
     # Prepare parallel processing
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Call regularize in parallel
     .reg_cube(
         cube = cube,
@@ -313,63 +320,6 @@ sits_regularize.sar_cube <- function(cube, ...,
         output_dir = output_dir,
         progress = progress
     )
-}
-#' @rdname sits_regularize
-#' @export
-sits_regularize.combined_cube <- function(cube, ...,
-                                          period,
-                                          res,
-                                          output_dir,
-                                          grid_system = NULL,
-                                          roi = NULL,
-                                          crs = NULL,
-                                          tiles = NULL,
-                                          multicores = 2L,
-                                          progress = TRUE) {
-    # Preconditions
-    .check_raster_cube_files(cube)
-    .check_period(period)
-    .check_num_parameter(res, exclusive_min = 0.0)
-    output_dir <- .file_path_expand(output_dir)
-    .check_output_dir(output_dir)
-    .check_num_parameter(multicores, min = 1L, max = 2048L)
-    progress <- .message_progress(progress)
-    # check for ROI and tiles
-    .check_roi_tiles(roi, tiles)
-    if (.has(grid_system)) {
-        .check_grid_system(grid_system)
-    } else if (any("NoTilingSystem" %in% .cube_tiles(cube))) {
-        grid_system <- "MGRS"
-    }
-    # Get a global timeline
-    timeline <- .gc_get_valid_timeline(
-        cube = cube, period = period
-    )
-    # Grouping by unique values for each type of cube: sar, optical, etc..
-    cubes <- dplyr::group_by(
-        cube, .data[["source"]], .data[["collection"]], .data[["satellite"]]
-    ) |> dplyr::group_map(~ {
-        class(.x) <- .cube_s3class(.x)
-        .x
-    }, .keep = TRUE)
-    # Regularizing each cube
-    reg_cubes <- purrr::map(cubes, function(cube) {
-        sits_regularize(
-            cube = cube,
-            timeline = timeline,
-            period = period,
-            res = res,
-            roi = roi,
-            crs = crs,
-            tiles = tiles,
-            output_dir = output_dir,
-            grid_system = grid_system,
-            multicores = multicores,
-            progress = progress
-        )
-    })
-    # In case where more than two cubes need to be merged
-    purrr::reduce(reg_cubes, sits_merge)
 }
 #' @rdname sits_regularize
 #' @export
@@ -392,16 +342,19 @@ sits_regularize.rainfall_cube <- function(cube, ...,
     .check_output_dir(output_dir)
     .check_num_parameter(multicores, min = 1L, max = 2048L)
     progress <- .message_progress(progress)
+    # Manage s2 geometry
+    # hold s2 status
+    s2_status <- sf::sf_use_s2()
+    # Disable for planar geometry operations used during regularization
+    suppressMessages(sf::sf_use_s2(FALSE))
+    # Before exit, restore s2 status
+    on.exit(suppressMessages(sf::sf_use_s2(s2_status)), add = TRUE)
     # deal for ROI and tiles
-    if (.has(roi) || .has(tiles)) {
-        .check_roi_tiles(roi, tiles)
-    }
     if (.has(roi)) {
         roi <- .roi_as_sf(roi, default_crs = crs)
     }
-    if (.has_not(roi) && .has_not(tiles)) {
-        roi <- .cube_as_sf(cube)
-    }
+    roi_cube <- .reg_roi_prepare(roi, cube, default_crs = crs)
+    .check_roi_tiles(roi_cube, tiles, allow_both = TRUE)
     if (.has(grid_system)) {
         .check_grid_system(grid_system)
     }
@@ -412,18 +365,13 @@ sits_regularize.rainfall_cube <- function(cube, ...,
     cube <- .reg_tile_convert(
         cube = cube,
         grid_system = grid_system,
-        roi = roi,
+        roi = roi_cube,
         tiles = tiles
     )
     .check_content_data_frame(cube)
-    # Filter tiles
-    if (is.character(tiles)) {
-        cube <- .cube_filter_tiles(cube, tiles)
-    }
-    # Display warning message in case STAC cube
     # Prepare parallel processing
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Call regularize in parallel
     .reg_cube(
         cube = cube,
@@ -455,16 +403,19 @@ sits_regularize.dem_cube <- function(cube, ...,
     .check_output_dir(output_dir)
     .check_num_parameter(multicores, min = 1L, max = 2048L)
     progress <- .message_progress(progress)
+    # Manage s2 geometry
+    # hold s2 status
+    s2_status <- sf::sf_use_s2()
+    # Disable for planar geometry operations used during regularization
+    suppressMessages(sf::sf_use_s2(FALSE))
+    # Before exit, restore s2 status
+    on.exit(suppressMessages(sf::sf_use_s2(s2_status)), add = TRUE)
     # ROI and tiles
-    if (.has(roi) || .has(tiles)) {
-        .check_roi_tiles(roi, tiles)
-    }
     if (.has(roi)) {
         roi <- .roi_as_sf(roi, default_crs = crs)
     }
-    if (.has_not(roi) && .has_not(tiles)) {
-        roi <- .cube_as_sf(cube)
-    }
+    roi_cube <- .reg_roi_prepare(roi, cube, default_crs = crs)
+    .check_roi_tiles(roi_cube, tiles, allow_both = TRUE)
     if (.has(grid_system)) {
         .check_grid_system(grid_system)
     }
@@ -472,21 +423,16 @@ sits_regularize.dem_cube <- function(cube, ...,
     cube <- .reg_tile_convert(
         cube = cube,
         grid_system = grid_system,
-        roi = roi,
+        roi = roi_cube,
         tiles = tiles
     )
     .check_content_data_frame(cube)
-    # Filter tiles
-    if (is.character(tiles)) {
-        cube <- .cube_filter_tiles(cube, tiles)
-    }
     # DEMs don't have the temporal dimension, so the period is fixed in 1 day.
     period <- "P1D"
 
-    # Display warning message in case STAC cube
     # Prepare parallel processing
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Call regularize in parallel
     .reg_cube(
         cube = cube,
@@ -501,16 +447,16 @@ sits_regularize.dem_cube <- function(cube, ...,
 #' @rdname sits_regularize
 #' @export
 sits_regularize.ogh_cube <- function(cube, ...,
-                                      period,
-                                      res,
-                                      output_dir,
-                                      timeline = NULL,
-                                      grid_system = "MGRS",
-                                      roi = NULL,
-                                      crs = NULL,
-                                      tiles = NULL,
-                                      multicores = 2L,
-                                      progress = TRUE) {
+                                     period,
+                                     res,
+                                     output_dir,
+                                     timeline = NULL,
+                                     grid_system = "MGRS",
+                                     roi = NULL,
+                                     crs = NULL,
+                                     tiles = NULL,
+                                     multicores = 2L,
+                                     progress = TRUE) {
     # Preconditions
     .check_raster_cube_files(cube)
     .check_period(period)
@@ -527,37 +473,28 @@ sits_regularize.ogh_cube <- function(cube, ...,
     # Before exit, restore s2 status
     on.exit(.cube_geometry_use_s2(cube, s2_status))
     # deal for ROI and tiles
-    if (.has(roi) || .has(tiles)) {
-        .check_roi_tiles(roi, tiles)
-    }
     if (.has(roi)) {
-        roi <- .roi_as_sf(roi, default_crs = crs)
+        roi <- .roi_as_sf(roi)
     }
-    if (.has_not(roi) && .has_not(tiles)) {
-        roi <- .cube_as_sf(cube)
-    }
+    roi_cube <- .reg_roi_prepare(roi, cube, default_crs = crs)
+    .check_roi_tiles(roi_cube, tiles, allow_both = TRUE)
     if (.has(grid_system)) {
         .check_grid_system(grid_system)
     }
     if (.has(timeline)) {
         timeline <- .as_date(timeline)
     }
-    # Convert input sentinel1 cube to the user's provided grid system
+    # Convert input landsat cube to the user's provided grid system
     cube <- .reg_tile_convert(
         cube = cube,
         grid_system = grid_system,
-        roi = roi,
+        roi = roi_cube,
         tiles = tiles
     )
     .check_content_data_frame(cube)
-    # Filter tiles
-    if (is.character(tiles)) {
-        cube <- .cube_filter_tiles(cube, tiles)
-    }
-    # Display warning message in case STAC cube
     # Prepare parallel processing
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Call regularize in parallel
     .reg_cube(
         cube = cube,
@@ -566,6 +503,33 @@ sits_regularize.ogh_cube <- function(cube, ...,
         roi = roi,
         period = period,
         output_dir = output_dir,
+        progress = progress
+    )
+}
+#' @rdname sits_regularize
+#' @export
+`sits_regularize.bdc_cube_landsat-2m` <- function(cube, ...,
+                                                  period,
+                                                  res,
+                                                  output_dir,
+                                                  timeline = NULL,
+                                                  grid_system = "BDC_MD_V2",
+                                                  roi = NULL,
+                                                  crs = NULL,
+                                                  tiles = NULL,
+                                                  multicores = 2L,
+                                                  progress = TRUE) {
+    sits_regularize.ogh_cube(
+        cube = cube, ...,
+        period = period,
+        res = res,
+        output_dir = output_dir,
+        timeline = timeline,
+        grid_system = grid_system,
+        roi = roi,
+        crs = crs,
+        tiles = tiles,
+        multicores = multicores,
         progress = progress
     )
 }

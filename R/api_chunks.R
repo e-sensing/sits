@@ -40,27 +40,31 @@ NULL
 #' @param overlap  An overlapping size in pixels.
 #' @param image_size  A block with original image size.
 #' @param image_bbox  A bbox with original image bbox.
-#' @returns  A tibble with chunks.
+#' @return  A tibble with chunks.
 .chunks_create <- function(block, overlap, image_size, image_bbox) {
     # Generate all starting block points (col, row)
     chunks <- tidyr::expand_grid(
         col = seq(1L, .ncols(image_size), .ncols(block)),
         row = seq(1L, .nrows(image_size), .nrows(block))
     )
+    # First pixel of each block, before the overlap
+    block_col <- .col(chunks)
+    block_row <- .row(chunks)
     # Adjust col and row to do overlap
-    chunks[["col"]] <- .as_int(pmax(1L, .col(chunks) - overlap))
-    chunks[["row"]] <- .as_int(pmax(1L, .row(chunks) - overlap))
-    # Adjust ncols and nrows to do overlap
+    chunks[["col"]] <- .as_int(pmax(1L, block_col - overlap))
+    chunks[["row"]] <- .as_int(pmax(1L, block_row - overlap))
+    # Adjust ncols and nrows to do overlap: the last pixel of the chunk is
+    # counted from the block, so it has the overlap after the block too
     chunks[["ncols"]] <- .as_int(
         pmin(
             .ncols(image_size),
-            .col(chunks) + .ncols(block) + overlap - 1L
+            block_col + .ncols(block) + overlap - 1L
         ) - .col(chunks) + 1L
     )
     chunks[["nrows"]] <- .as_int(
         pmin(
             .nrows(image_size),
-            .row(chunks) + .nrows(block) + overlap - 1L
+            block_row + .nrows(block) + overlap - 1L
         ) - .row(chunks) + 1L
     )
     # Chunk of entire image
@@ -111,7 +115,7 @@ NULL
 #' @title Remove overlaps from chunks
 #' @noRd
 #' @param chunk  A tibble with chunks
-#' @returns  A tibble with chunks without overlap.
+#' @return  A tibble with chunks without overlap.
 .chunks_no_overlap <- function(chunks) {
     # Generate blocks
     cropped <- tibble::tibble(
@@ -150,7 +154,7 @@ NULL
 #' @noRd
 #' @param chunks  A data frame with chunks
 #' @param roi  Region of interest
-#' @returns  A tibble with filtered chunks
+#' @return  A tibble with filtered chunks
 .chunks_filter_spatial <- function(chunks, roi) {
     chunks_sf <- .bbox_as_sf(.bbox(chunks, by_feature = TRUE))
     chunks[.intersects(chunks_sf, .roi_as_sf(roi)), ]
@@ -159,7 +163,7 @@ NULL
 #' @noRd
 #' @param chunks A data frame with chunks
 #' @param mask Mask regions
-#' @returns  A tibble with filtered chunks
+#' @return  A tibble with filtered chunks
 .chunks_filter_mask <- function(chunks, mask) {
     # transform chunk to bbox
     chunks_sf <- .bbox_as_sf(.bbox(chunks, by_feature = TRUE))
@@ -170,7 +174,7 @@ NULL
 #' @noRd
 #' @param chunks A data frame with chunks
 #' @param mask Mask regions
-#' @returns  A sf object with cropped chunks geometries
+#' @return  A sf object with cropped chunks geometries
 .chunks_crop_mask <- function(chunks, mask) {
     # transform chunk to bbox
     chunks_sf <- .bbox_as_sf(.bbox(chunks, by_feature = TRUE))
@@ -182,7 +186,7 @@ NULL
 #' @param chunks A data frame with chunks
 #' @param tile   A cube tile
 #' @param output_dir Output directory
-#' @returns  A tibble with filtered segments
+#' @return  A tibble with filtered segments
 .chunks_filter_segments <- function(chunks, tile, output_dir) {
     # Read segments from tile
     segs <- .segments_read_vec(tile)
@@ -213,5 +217,22 @@ NULL
         .vector_write_vec(segs[idx, ], block_file, append = TRUE)
         block_file
     })
+    chunks
+}
+#' @title Create the block jobs of a tile from its chunks
+#' @noRd
+#' @param chunks      A tibble with chunks
+#' @param out_file    File of the tile made from the blocks
+#' @param output_dir  Directory where the blocks will be saved
+#' @return  The chunks with the columns role, out_file and block_file
+.chunks_jobs_create <- function(chunks, out_file, output_dir) {
+    chunks[["role"]] <- "block"
+    chunks[["out_file"]] <- out_file
+    # the name pastes the row and col columns, so one call names every chunk
+    chunks[["block_file"]] <- .file_block_name(
+        pattern = .file_pattern(out_file),
+        block = chunks,
+        output_dir = output_dir
+    )
     chunks
 }

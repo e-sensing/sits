@@ -11,13 +11,15 @@
 #' @param  roi          ROI to crop
 #' @param  overwrite    Overwrite existing output file (Default is FALSE)
 #' @param  progress     Show progress bar??
+#' @param  gdal_params  Additional parameters of gdalwarp for each asset
 #' @return              Cropped data cube
 .crop <- function(cube,
                   output_dir,
                   roi = NULL,
                   multicores = 2L,
                   overwrite = FALSE,
-                  progress = progress) {
+                  progress = progress,
+                  gdal_params = list()) {
     .check_set_caller("sits_crop")
     # Pre-conditions
     .check_is_raster_cube(cube)
@@ -29,14 +31,9 @@
         roi <- .roi_as_sf(roi)
         cube <- .cube_filter_spatial(cube = cube, roi = roi)
     }
-    # Get cluster status
-    is_child_process <- .parallel_is_open()
-    # If a child process calls this function
-    # cluster was already set up in the main function
-    if (!is_child_process) {
-        .parallel_start(workers = multicores)
-        on.exit(.parallel_stop(), add = TRUE)
-    }
+    # Start a new cluster if it isn't working
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Create assets as jobs
     cube_assets <- .cube_split_assets(cube)
     # Process each asset in parallel
@@ -52,11 +49,11 @@
         # Create output file name
         out_file <- .file_path(.file_base(file), output_dir = output_dir)
         # Resume feature
-        if (!overwrite && .raster_is_valid(out_file, output_dir = output_dir)) {
-            .check_recovery()
+        if (!overwrite && all(.raster_is_valid(out_file, output_dir = output_dir))) {
             asset_cropped <- .tile_from_file(
                 file = out_file, base_tile = asset,
-                band = .tile_bands(asset), update_bbox = TRUE,
+                band = .tile_bands(asset),
+                update_bbox = .has(roi) && !.tile_within(asset, roi),
                 labels = .tile_labels(asset)
             )
             return(asset_cropped)
@@ -64,7 +61,8 @@
         asset_cropped <- .crop_asset(
             asset = asset,
             roi = roi,
-            output_file = out_file
+            output_file = out_file,
+            gdal_params = gdal_params
         )
         # Return a cropped asset
         asset_cropped
@@ -99,7 +97,7 @@
         # transformation parameters)
         if (.has(gdal_params)) {
             # Define gdal extra options
-            gdal_options = list(
+            gdal_options <- list(
                 "-overwrite" = TRUE,
                 "-of" = .conf("gdal_presets", "image", "of"),
                 "-co" = .conf("gdal_presets", "image", "co")
@@ -126,6 +124,23 @@
                 conf_opts = unlist(.conf("gdal_read_options"))
             )
         }
+        # GDAL connection strings (e.g. AlphaEarth's `vrt://...?bands=`) are not
+        # plain files: they expose a single band of a multi-band COG and must be
+        # handled with GDAL rather than downloaded.
+        else if (.file_is_gdal_connection(file)) {
+            .gdal_translate(
+                file = output_file,
+                base_file = file,
+                params = list(
+                    "-ot" = .gdal_data_type[[.data_type(band_conf)]],
+                    "-of" = .conf("gdal_presets", "image", "of"),
+                    "-co" = .conf("gdal_presets", "image", "co"),
+                    "-a_nodata" = .miss_value(band_conf)
+                ),
+                conf_opts = unlist(.conf("gdal_read_options")),
+                quiet = TRUE
+            )
+        }
         # Otherwise, just use regular copy / download methods
         else {
             # If ``warp`` is not required, just use regular file copy
@@ -134,15 +149,20 @@
 
             # If file is local, just copy it
             if (.file_is_local(file_base)) {
-
                 # Copy
                 file.copy(file_base, output_file, overwrite = TRUE)
 
-            # If file is remote, download it
+                # If file is remote, download it
             } else {
-
-                # Download
-                .get_request(url = file_base, path = output_file)
+                # Download (signing requests to providers that require it)
+                # One possibility is the review of the auth to have
+                # a proper authentication mechanism reusable in the
+                # entire sits
+                .get_request(
+                    url = file_base,
+                    path = output_file,
+                    headers = .hf_url_headers(file_base)
+                )
             }
         }
         # Update asset metadata

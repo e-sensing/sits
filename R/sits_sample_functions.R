@@ -1,18 +1,29 @@
-#' @title Sample a percentage of a time series
+#' @title Sample a time series
 #' @name sits_sample
 #' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
-#'
-#' @description Takes a sits tibble with different labels and
+#' @description Takes samples from a sits tibble
 #'              returns a new tibble. For a given field as a group criterion,
 #'              this new tibble contains a percentage
 #'              of the total number of samples per group.
 #'              If frac > 1 , all sampling will be done with replacement.
+#'              The parameter \code{min_samples_class} sets a lower bound
+#'              on the number of samples per class. For each class, the
+#'              number of samples is the maximum of
+#'              \code{floor(frac * n_class)} and \code{min_samples_class}.
 #'
 #' @param  data       Sits time series tibble
 #' @param  frac       Percentage of samples to extract
 #'                    (range: 0.0 to 2.0, default = 0.2)
 #' @param  oversample Logical: oversample classes with small number of samples?
 #'                    (TRUE/FALSE)
+#' @param  min_samples_class Minimum number of samples per class
+#'                    (integer, default = 0). Overrides the number of samples
+#'                    obtained by \code{frac} when the latter is smaller.
+#'                    If \code{oversample} is FALSE, classes with fewer
+#'                    samples than \code{min_samples_class} return all
+#'                    their samples.
+#' @param  seed       Integer seed for the random numbers. The same seed gives
+#'                    the same result.
 #' @return            A sits tibble with a fixed quantity of samples.
 #' @examples
 #' # Retrieve a set of time series with 2 classes
@@ -23,10 +34,23 @@
 #' data_02 <- sits_sample(cerrado_2classes, frac = 0.2)
 #' # Print the labels
 #' summary(data_02)
+#' # Sample by fraction, with at least 50 samples per class
+#' data_min <- sits_sample(cerrado_2classes, frac = 0.05,
+#'                         min_samples_class = 50)
+#' summary(data_min)
+#' # The same seed gives the same samples
+#' data_seed <- sits_sample(cerrado_2classes, frac = 0.2, seed = 42L)
+#' # The same samples as set.seed(42L) before the call without a seed
+#' set.seed(42L)
+#' data_set <- sits_sample(cerrado_2classes, frac = 0.2)
+#' identical(data_seed, data_set)
+#' @family training data
 #' @export
 sits_sample <- function(data,
                         frac = 0.2,
-                        oversample = TRUE) {
+                        oversample = TRUE,
+                        min_samples_class = 0L,
+                        seed = NULL) {
     # set caller to show in errors
     .check_set_caller("sits_sample")
     # verify if data and frac are valid
@@ -35,17 +59,128 @@ sits_sample <- function(data,
     .check_num_parameter(frac, min = 0.0, max = 2.0)
     # check oversample
     .check_lgl_parameter(oversample)
+    # check minimum number of samples per class
+    .check_int_parameter(min_samples_class, min = 0L, len_max = 1L)
+    # Draw from the stream of this call
+    rng_exit <- .rng_enter(seed)
+    on.exit(rng_exit(), add = TRUE)
     # group the data by label
     groups <- by(data, data[["label"]], list)
     # for each group of samples, obtain the required subset
     .map_dfr(groups, function(class_samples) {
+        # number of samples given by frac, bounded below by the minimum
+        n_samples <- max(
+            floor(frac * nrow(class_samples)),
+            min_samples_class
+        )
         dplyr::slice_sample(
             class_samples,
-            prop = frac,
+            n = n_samples,
             replace = oversample
         )
     })
 }
+#' @title Sampling random points in a data cube
+#' @name sits_random_sampling
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#'
+#' @description
+#' Takes a random sample of locations in a data cube
+#'
+#' @param  cube                 Data cube
+#' @param  n_samples            Number of points to be sampled
+#' @param  multicores           Number of cores that will be used to
+#'                              sample the images in parallel.
+#' @param  memsize              Memory available for sampling.
+#' @param  progress             Show progress bar? Default is TRUE.
+#' @return samples              sf objects with sample locations
+#'
+#' @examples
+#' if (sits_run_examples()) {
+#'     # create a data cube from local files
+#'     data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
+#'     cube <- sits_cube(
+#'         source = "BDC",
+#'         collection = "MOD13Q1-6.1",
+#'         data_dir = data_dir
+#'     )
+#'     # sample for data cube
+#'     samples <- sits_random_sampling(
+#'         cube = cube,
+#'         n_samples = 100
+#'     )
+#' }
+#' @family training data
+#' @export
+sits_random_sampling <- function(cube,
+                                 n_samples = 10000,
+                                 multicores = 2L,
+                                 memsize = 2L,
+                                 progress = TRUE) {
+    .check_set_caller("sits_sample")
+    # check the cube is valid
+    .check_raster_cube_files(cube)
+    .check_cube_is_regular(cube)
+    .check_int_parameter(n_samples, min = 1L)
+    .check_int_parameter(memsize, min = 1L)
+    .check_int_parameter(multicores, min = 1L)
+
+    # The following functions define optimal parameters for parallel processing
+    # Get block size
+    block <- .raster_file_blocksize(.raster_open_rast(.tile_path(cube)))
+    # Check minimum memory needed to process one block
+    job_block_memsize <- .jobs_block_memsize(
+        block_size = .block_size(block = block, overlap = 0L),
+        npaths = 1,
+        nbytes = 8L,
+        proc_bloat = .conf("processing_bloat")
+    )
+    # Update multicores parameter based on size of a single block
+    multicores <- .jobs_max_multicores(
+        job_block_memsize = job_block_memsize,
+        memsize = memsize,
+        multicores = multicores
+    )
+    # Update block parameter based on the size of memory and number of cores
+    block <- .jobs_optimal_block(
+        job_block_memsize = job_block_memsize,
+        block = block,
+        image_size = .tile_size(.tile(cube)),
+        memsize = memsize,
+        multicores = multicores
+    )
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
+    # get number of points per tile
+    n_points_tile <- ceiling(n_samples / nrow(cube))
+
+    df_samples <- .jobs_map_sequential_dfr(cube, function(tile) {
+        # open raster image
+        rast <- .raster_open_rast(.tile_path(tile))
+        # retrieve number of cells
+        n_cells <- .raster_ncell(rast)
+        if (n_points_tile > n_cells && !replace) {
+            stop(.conf("messages", ".samples_npoints"))
+        }
+        # sample locations
+        idx <- sample(n_cells, size = n_points_tile, replace = TRUE)
+        # extract coordinates
+        xy <- .raster_xy_from_cell(rast, idx)
+        # reproject to WGS84
+        ll <- as.data.frame(
+            .raster_project_xy(xy, from = .raster_crs(rast), to = "EPSG:4326")
+        )
+        colnames(ll) <- c("longitude", "latitude")
+        ll
+    })
+    sf::st_as_sf(df_samples,
+        coords = c("longitude", "latitude"),
+        crs = "EPSG:4326"
+    )
+}
+
 #' @title Suggest high confidence samples to increase the training set.
 #'
 #' @name sits_confidence_sampling
@@ -87,7 +222,10 @@ sits_sample <- function(data,
 #' @param multicores      Number of workers for parallel processing
 #'                        (integer, min = 1, max = 2048).
 #' @param memsize         Maximum overall memory (in GB) to run the
-#'                        function.
+#'                        function. The tiles are cut in chunks of about
+#'                        1024 pixels on a side, so the result does not
+#'                        depend on \code{memsize}; a large
+#'                        \code{sampling_window} needs more memory.
 #' @param progress       Show progress bar?
 #'
 #' @return
@@ -115,6 +253,7 @@ sits_sample <- function(data,
 #'     # the samples are located in uncertain places
 #'     new_samples <- sits_confidence_sampling(probs_cube)
 #' }
+#' @family training data
 #' @export
 sits_confidence_sampling <- function(probs_cube,
                                      n = 20L,
@@ -140,6 +279,9 @@ sits_confidence_sampling <- function(probs_cube,
     #
     # Get block size
     block <- .raster_file_blocksize(.raster_open_rast(.tile_path(probs_cube)))
+    # The selection is made per chunk: chunks sized by memsize and
+    # multicores would change the result
+    block <- .jobs_draw_block(block, .tile_size(.tile(probs_cube)))
     # Overlapping pixels
     overlap <- ceiling(sampling_window / 2L) - 1L
     # Check minimum memory needed to process one block
@@ -155,19 +297,9 @@ sits_confidence_sampling <- function(probs_cube,
         memsize = memsize,
         multicores = multicores
     )
-    # Update block parameter
-    block <- .jobs_optimal_block(
-        job_block_memsize = job_block_memsize,
-        block = block,
-        image_size = .tile_size(.tile(probs_cube)),
-        memsize = memsize,
-        multicores = multicores
-    )
     # Prepare parallel processing
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
-
-
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Slide on cube tiles
     samples_tb <- slider::slide_dfr(probs_cube, function(tile) {
         # Create chunks as jobs
@@ -239,8 +371,11 @@ sits_confidence_sampling <- function(probs_cube,
         dplyr::pull("label")
 
     if (.has(incomplete_labels)) {
-        warning(.conf("messages", "sits_confidence_sampling_window"),
-            toString(incomplete_labels),
+        warning(
+            sprintf(
+                .conf("messages", "sits_confidence_sampling_window"),
+                n, toString(incomplete_labels)
+            ),
             call. = FALSE
         )
     }
@@ -308,6 +443,7 @@ sits_confidence_sampling <- function(probs_cube,
 #'     )
 #'     sampling_design <- sits_sampling_design(label_cube, expected_ua)
 #' }
+#' @family training data
 #' @export
 sits_sampling_design <- function(cube,
                                  expected_ua = 0.75,
@@ -365,7 +501,7 @@ sits_sampling_design <- function(cube,
         # allocate samples per class
         # rare classes are given a fixed value (e.g., 100, 75, 50)
         # other classes are allocated proportionally to area
-        alloc_class_lst <- purrr::map(prop, function(p) {
+        alloc_class_lst <- purrr::map_dbl(prop, function(p) {
             if (p <= rare_class_prop) {
                 choice <- al
             } else {
@@ -390,20 +526,37 @@ sits_sampling_design <- function(cube,
     return(design)
 }
 
-#' @title Allocation of sample size to strata
+
+#' @title Retrieval of sample locations by strata for a classified cube
 #' @name sits_stratified_sampling
 #' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #'
 #' @description
-#' Takes a class cube with different labels and a sampling
-#' design with a number of samples per class and allocates a set of
-#' locations for each class
+#' This function can be used in two ways:
+#' (a) When the parameter "sampling_design" is available, its takes the
+#' cube with different labels and a column for the sampling design table
+#' with a number of samples per class and allocates a set of
+#' locations for each class.
+#'
+#' (b) When the parameter "sampling_design" is not provided, the method selects
+#'  a set of locations based on a classified cube based on the parameter
+#'  "samples_per_class". This parameter
+#'  should either be a named vector (names are the labels of the cube)
+#'  or a single value. In the latter case, the same value is used to retrieve
+#'  the samples for all classes.
 #'
 #' @param  cube                 Classified cube
 #' @param  sampling_design      Result of sits_sampling_design
 #' @param  alloc                Allocation method chosen
+#' @param  samples_per_class    Number of samples per class
+#'                              (in case sampling_design is NULL).
+#'                              Either a single integer (applied to all classes)
+#'                              or a named integer vector. When named, names
+#'                              must be valid class labels of the cube but do
+#'                              not need to cover all classes — only the listed
+#'                              classes will be sampled.
 #' @param  overhead             Additional percentage to account
 #'                              for border points
 #' @param  multicores           Number of cores that will be used to
@@ -411,7 +564,9 @@ sits_sampling_design <- function(cube,
 #' @param  memsize              Memory available for sampling.
 #' @param  shp_file             Name of shapefile to be saved (optional)
 #' @param progress              Show progress bar? Default is TRUE.
-#' @return samples              Point sf object with required samples
+#' @param  seed                 Integer seed for the random numbers. The same
+#'                              seed gives the same result.
+#' @return samples              Point sf object with required samples and label
 #'
 #' @examples
 #' if (sits_run_examples()) {
@@ -433,6 +588,7 @@ sits_sampling_design <- function(cube,
 #'         probs_cube,
 #'         output_dir = tempdir()
 #'     )
+#'     # Option 1 - select samples based on sampling design
 #'     # estimated UA for classes
 #'     expected_ua <- c(
 #'         Cerrado = 0.95, Forest = 0.95,
@@ -440,21 +596,30 @@ sits_sampling_design <- function(cube,
 #'     )
 #'     # design sampling
 #'     sampling_design <- sits_sampling_design(label_cube, expected_ua)
-#'     # select samples
+#'     # select samples using the sampling design
 #'     samples <- sits_stratified_sampling(
 #'         label_cube,
-#'         sampling_design, "alloc_prop"
+#'         sampling_design = sampling_design,
+#'         alloc = "alloc_prop"
+#'     )
+#'     # Option 2 - Select samples based on a fixed number of samples per class
+#'     samples <- sits_stratified_sampling(
+#'         label_cube,
+#'         samples_per_class = 100
 #'     )
 #' }
+#' @family training data
 #' @export
 sits_stratified_sampling <- function(cube,
-                                     sampling_design,
+                                     sampling_design = NULL,
                                      alloc = "alloc_prop",
+                                     samples_per_class = 100,
                                      overhead = 1.2,
                                      multicores = 2L,
                                      memsize = 2L,
                                      shp_file = NULL,
-                                     progress = TRUE) {
+                                     progress = TRUE,
+                                     seed = NULL) {
     .check_set_caller("sits_stratified_sampling")
     # check the cube is valid
     .check_raster_cube_files(cube)
@@ -466,25 +631,49 @@ sits_stratified_sampling <- function(cube,
     # get the labels
     labels <- .cube_labels(cube)
     n_labels <- length(labels)
-    # check number of labels
-    .check_that(nrow(sampling_design) <= n_labels)
-    # check names of labels
-    .check_that(all(rownames(sampling_design) %in% labels))
-    # check allocation method
-    .check_that(alloc %in% colnames(sampling_design),
-        msg = .conf("messages", "sits_stratified_sampling_alloc")
-    )
-    # check samples by class
-    samples_by_class <- unlist(sampling_design[, alloc])
-    .check_int_parameter(samples_by_class,
-        is_named = TRUE,
-        msg = .conf("messages", "sits_stratified_sampling_samples")
-    )
     # check progress
     progress <- .message_progress(progress)
+    # check samples_per_class parameter is either 1
+    # or is a named vector with the cube labels
+    .check_samples_per_class(samples_per_class, labels)
+    # Prepare samples_per_class parameter
+
+    # if a sampling_design parameter exists, use it
+    if (.has(sampling_design)) {
+        .check_that(nrow(sampling_design) <= n_labels)
+        # check names of labels
+        .check_that(all(rownames(sampling_design) %in% labels))
+        # check allocation method
+        .check_that(alloc %in% colnames(sampling_design),
+            msg = .conf("messages", "sits_stratified_sampling_alloc")
+        )
+
+        # check samples by class
+        samples_per_class <- .samples_by_design(
+            sampling_design,
+            labels,
+            alloc,
+            overhead
+        )
+    } else {
+        if (length(samples_per_class) == 1L) {
+            samples_per_class <- rep(samples_per_class, n_labels)
+            names(samples_per_class) <- labels
+        } else {
+            .check_that(all(names(samples_per_class) %in% labels),
+                msg = .conf(
+                    "messages",
+                    "sits_stratified_sampling_wrong_labels"
+                )
+            )
+        }
+    }
     # The following functions define optimal parameters for parallel processing
     # Get block size
     block <- .raster_file_blocksize(.raster_open_rast(.tile_path(cube)))
+    # The draw is made per chunk: chunks sized by memsize and multicores
+    # would change the result
+    block <- .jobs_draw_block(block, .tile_size(.tile(cube)))
     # Check minimum memory needed to process one block
     job_block_memsize <- .jobs_block_memsize(
         block_size = .block_size(block = block, overlap = 0L),
@@ -498,46 +687,16 @@ sits_stratified_sampling <- function(cube,
         memsize = memsize,
         multicores = multicores
     )
-    # Update block parameter based on the size of memory and number of cores
-    block <- .jobs_optimal_block(
-        job_block_memsize = job_block_memsize,
-        block = block,
-        image_size = .tile_size(.tile(cube)),
-        memsize = memsize,
-        multicores = multicores
-    )
     # Prepare parallel processing
-    .parallel_start(
-        workers = multicores, log = FALSE
-    )
-    on.exit(.parallel_stop(), add = TRUE)
-    # transform labels to tibble
-    labels <- tibble::rownames_to_column(
-        as.data.frame(labels),
-        var = "label_id"
-    ) |>
-        dplyr::mutate(label_id = as.numeric(.data[["label_id"]]))
-    # transform sampling design data to tibble
-    sampling_design <- tibble::rownames_to_column(
-        as.data.frame(sampling_design),
-        var = "labels"
-    )
-    # merge sampling design with samples metadata to ensure reference to the
-    # correct class / values from the cube
-    samples_class <- dplyr::inner_join(
-        x = sampling_design,
-        y = labels,
-        by = "labels"
-    ) |>
-        dplyr::select("labels", "label_id", dplyr::all_of(alloc)) |>
-        dplyr::rename("label" = "labels")
-    # include overhead
-    samples_class[alloc] <- ceiling(unlist(samples_class[[alloc]]) * overhead)
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
+    # Draw from the stream of this call
+    rng_exit <- .rng_enter(seed)
+    on.exit(rng_exit(), add = TRUE)
     # call function to allocate sample per strata
     samples <- .samples_alloc_strata(
         cube = cube,
-        samples_class = samples_class,
-        alloc = alloc,
+        samples_per_class = samples_per_class,
         block = block,
         progress = progress
     )

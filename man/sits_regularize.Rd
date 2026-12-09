@@ -4,10 +4,10 @@
 \alias{sits_regularize}
 \alias{sits_regularize.raster_cube}
 \alias{sits_regularize.sar_cube}
-\alias{sits_regularize.combined_cube}
 \alias{sits_regularize.rainfall_cube}
 \alias{sits_regularize.dem_cube}
 \alias{sits_regularize.ogh_cube}
+\alias{sits_regularize.bdc_cube_landsat-2m}
 \alias{sits_regularize.derived_cube}
 \alias{sits_regularize.default}
 \title{Build a regular data cube from an irregular one}
@@ -37,20 +37,6 @@ sits_regularize(cube, ...)
   output_dir,
   timeline = NULL,
   grid_system = "MGRS",
-  roi = NULL,
-  crs = NULL,
-  tiles = NULL,
-  multicores = 2L,
-  progress = TRUE
-)
-
-\method{sits_regularize}{combined_cube}(
-  cube,
-  ...,
-  period,
-  res,
-  output_dir,
-  grid_system = NULL,
   roi = NULL,
   crs = NULL,
   tiles = NULL,
@@ -94,6 +80,21 @@ sits_regularize(cube, ...)
   output_dir,
   timeline = NULL,
   grid_system = "MGRS",
+  roi = NULL,
+  crs = NULL,
+  tiles = NULL,
+  multicores = 2L,
+  progress = TRUE
+)
+
+\method{sits_regularize}{`bdc_cube_landsat-2m`}(
+  cube,
+  ...,
+  period,
+  res,
+  output_dir,
+  timeline = NULL,
+  grid_system = "BDC_MD_V2",
   roi = NULL,
   crs = NULL,
   tiles = NULL,
@@ -200,6 +201,7 @@ The main \code{sits} classification workflow has the following steps:
      To define a \code{roi} use one of:
      \itemize{
        \item{A path to a shapefile with polygons;}
+       \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
        \item{A \code{SpatExtent} object from \code{terra} package;}
        \item{A named \code{vector} (\code{"lon_min"},
@@ -212,9 +214,16 @@ The main \code{sits} classification workflow has the following steps:
      in WGS84 requires the \code{crs} parameter to be specified.
      \code{sits_regularize()} function will crop the images
      that contain the region of interest().
+     NOTE: Make sure to inform \code{roi} with valid geometries.
+     \code{sits} will drop the use of \code{roi} if it contains
+     invalid geometries.
 
      The optional \code{tiles} parameter indicates which tiles of the
-     input cube will be used for regularization.
+     input cube will be used for regularization. When \code{grid_system}
+     is informed, \code{tiles} may be combined with \code{roi} to
+     further restrict which target grid tiles are produced (only tiles
+     that both intersect \code{roi} and are listed in \code{tiles} are
+     kept).
 
      The \code{grid_system} parameter allows the user to
      reproject the files to a grid system which is
@@ -229,16 +238,21 @@ if (sits_run_examples()) {
     s2_cube_open <- sits_cube(
         source = "AWS",
         collection = "SENTINEL-2-L2A",
-        tiles = c("20LKP", "20LLP"),
+        tiles = "20LKP",
         bands = c("B8A", "CLOUD"),
         start_date = "2018-10-01",
         end_date = "2018-11-01"
     )
-    # regularize the cube
+    # regularize a small region of the cube
+    roi <- c(
+        "lon_min" = -65.29, "lon_max" = -65.19,
+        "lat_min" = -10.49, "lat_max" = -10.39
+    )
     rg_cube <- sits_regularize(
         cube = s2_cube_open,
         period = "P16D",
         res = 60,
+        roi = roi,
         multicores = 2,
         output_dir = tempdir()
     )
@@ -255,7 +269,7 @@ if (sits_run_examples()) {
         orbit = "descending",
         roi = roi,
         start_date = "2020-06-01",
-        end_date = "2020-09-28"
+        end_date = "2020-07-01"
     )
     # regularize the cube
     rg_cube <- sits_regularize(
@@ -274,8 +288,20 @@ Appel, Marius; Pebesma, Edzer. On-demand processing of data cubes
  from satellite image collections with the gdalcubes library. Data, v. 4,
  n. 3, p. 92, 2019. \doi{10.3390/data4030092}.
 }
+\seealso{
+Other data cube management:
+\code{\link[=sits_add_base_cube]{sits_add_base_cube()}},
+\code{\link[=sits_cube]{sits_cube()}},
+\code{\link[=sits_cube_copy]{sits_cube_copy()}},
+\code{\link[=sits_cube_replace_path]{sits_cube_replace_path()}},
+\code{\link[=sits_merge]{sits_merge()}},
+\code{\link[=sits_mosaic]{sits_mosaic()}},
+\code{\link[=sits_roi_to_tiles]{sits_roi_to_tiles()}},
+\code{\link[=sits_tiles_to_roi]{sits_tiles_to_roi()}}
+}
 \author{
 Felipe Carvalho, \email{felipe.carvalho@inpe.br}
 
 Rolf Simoes, \email{rolfsimoes@gmail.com}
 }
+\concept{data cube management}

@@ -25,7 +25,17 @@ sits_smooth(cube, ...)
   progress = TRUE
 )
 
-\method{sits_smooth}{probs_vector_cube}(cube, ...)
+\method{sits_smooth}{probs_vector_cube}(
+  cube,
+  ...,
+  neigh_fraction = 0.5,
+  smoothness = 20,
+  memsize = 4L,
+  multicores = 2L,
+  output_dir,
+  version = "v1",
+  progress = TRUE
+)
 
 \method{sits_smooth}{raster_cube}(cube, ...)
 
@@ -39,41 +49,48 @@ sits_smooth(cube, ...)
 \item{...}{Other parameters for specific functions.}
 
 \item{window_size}{Size of the neighborhood
-(integer, min = 3, max = 21)}
+(integer, min = 5, max = 21, must be odd).}
 
 \item{neigh_fraction}{Fraction of neighbors with high probabilities
-to be used in Bayesian inference.
-(numeric, min = 0.1, max = 1.0)}
+used in Bayesian inference
+(numeric, min = 0.1, max = 1.0).}
 
 \item{smoothness}{Estimated variance of logit of class probabilities
 (Bayesian smoothing parameter)
 (integer vector or scalar, min = 1, max = 200).}
 
-\item{exclusion_mask}{Areas to be excluded from the classification
-process. It can be defined as a sf object or a
-shapefile.}
+\item{exclusion_mask}{Areas to exclude from smoothing. It can be an
+\code{sf} object or a path to a shapefile.}
 
-\item{memsize}{Memory available for classification in GB
+\item{memsize}{Memory available for processing in GB
 (integer, min = 1, max = 16384).}
 
-\item{multicores}{Number of cores to be used for classification
+\item{multicores}{Number of cores to use for processing
 (integer, min = 1, max = 2048).}
 
-\item{output_dir}{Valid directory for output file.
+\item{output_dir}{Valid directory for output files
 (character vector of length 1).}
 
-\item{version}{Version of the output
+\item{version}{Version string for output files
 (character vector of length 1).}
 
-\item{progress}{Check progress bar?}
+\item{progress}{Show a progress bar? (logical)}
 }
 \value{
-A data cube.
+A probability data cube of the same class as the input.
 }
 \description{
 Takes a set of classified raster layers with probabilities,
              whose metadata is created by \code{\link[sits]{sits_cube}},
              and applies a Bayesian smoothing function.
+             For raster cubes, the default backend delegates each processing
+             block to torch tensor operations whenever torch and its native
+             dependencies are functional. The torch backend works on CPU,
+             CUDA, or MPS. If it is unavailable, the function falls back to
+             the original C++ implementation. Set the environment variable
+             \code{SITS_SMOOTH_FORCE_CPP=TRUE} to use the C++ backend
+             regardless of torch availability. Both backends implement the
+             same spatial Bayesian smoothing algorithm.
 }
 \note{
 The main \code{sits} classification workflow has the following steps:
@@ -110,6 +127,14 @@ Post-processing the results of \code{\link[sits]{sits_classify}}
 using \code{sits_smooth} reduces salt-and-pepper and border effects.
 By minimizing noise, \code{sits_smooth} brings a significant gain
 in the overall accuracy and interpretability of the final output.
+
+When applied to a \code{probs_cube}, \code{sits_smooth} uses a spatial
+window defined by the \code{window_size} parameter to identify neighboring
+pixels. When applied to a \code{probs_vector_cube}, the function uses
+segments to define neighbors. All pixels within a segment are considered
+neighbors. Together with \code{neigh_fraction}, this determines the fraction
+of pixels overlapped by the segment that are used in the smoothing
+process.
 }
 \examples{
 if (sits_run_examples()) {
@@ -148,8 +173,24 @@ Ana Paula Dal’Asta, “Bayesian inference
 for post-processing of remote sensing image classification”.
 Remote Sensing, 16(23), 4572, 2024. \doi{10.3390/rs16234572}.
 }
+\seealso{
+Other classification:
+\code{\link[=sits_classify]{sits_classify()}},
+\code{\link[=sits_clean]{sits_clean()}},
+\code{\link[=sits_combine_predictions]{sits_combine_predictions()}},
+\code{\link[=sits_get_class]{sits_get_class()}},
+\code{\link[=sits_get_probs]{sits_get_probs()}},
+\code{\link[=sits_label_classification]{sits_label_classification()}},
+\code{\link[=sits_reclassify]{sits_reclassify()}},
+\code{\link[=sits_show_prediction]{sits_show_prediction()}},
+\code{\link[=sits_uncertainty]{sits_uncertainty()}},
+\code{\link[=sits_variance]{sits_variance()}}
+}
 \author{
 Gilberto Camara, \email{gilberto.camara@inpe.br}
 
 Rolf Simoes, \email{rolfsimoes@gmail.com}
+
+Alexandre Assuncao, \email{alexcarssuncao@gmail.com}
 }
+\concept{classification}

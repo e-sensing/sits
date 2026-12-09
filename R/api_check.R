@@ -115,12 +115,26 @@
         caller <- get(".check_caller", envir = f)
         return(caller)
     }
-    # no caller defined, get first function in calling stack
-    caller <- sys.calls()[[1L]]
-    caller <- gsub(
-        pattern = "^(.*)\\(.*$", replacement = "\\1",
-        x = paste(caller)[[1L]]
-    )
+    # no caller defined: walk the calling stack from the nearest (most
+    # recent) call outward and use the first one whose head is a simple
+    # symbol (a function name, e.g. `sits_cube(...)`) as the caller.
+    # Fall back to a generic, safe caller name only if no such call
+    # can be found in the stack.
+    #
+    # The innermost frame is always this function's own call (it has a
+    # single call site, in .check_that()), so it is skipped to avoid
+    # trivially identifying itself as the caller.
+    calls <- rev(sys.calls())
+    if (length(calls) > 0L) calls <- calls[-1L] # skip the trivial caller
+    caller <- "sits"
+    for (call in calls) {
+        head <- tryCatch(call[[1L]], error = function(e) NULL)
+        if (is.symbol(head)) {
+            caller <- as.character(head)
+            break
+        }
+    }
+    caller
 }
 #' @rdname check_functions
 #' @noRd
@@ -188,13 +202,28 @@
 .check_that <- function(x, ...,
                         local_msg = NULL,
                         msg = NULL) {
+    # capture the unevaluated expression for a stopifnot()-like fallback
+    # message (e.g. "nrow(x) > 0 is not TRUE")
+    expr_txt <- paste(deparse(substitute(x)), collapse = " ")
     value <- (is.logical(x) && all(x)) || (!is.logical(x) && length(x) > 0L)
     if (!value) {
         # get caller function name
         caller <- .check_identify_caller()
         # format error message
         if (is.null(msg)) {
-            msg <- .conf("messages", caller)
+            # fall back to a stopifnot()-like message identifying the failed
+            # expression instead of throwing a confusing, unrelated "key
+            # not found in config" error (which would mask the real check
+            # failure) when no message is registered for this caller --
+            # e.g. when the caller name could not be reliably identified
+            # (see .check_identify_caller()).
+            msg <- if (.conf_exists("messages", caller)) {
+                .conf("messages", caller)
+            } else if (length(x) > 1L) {
+                paste0(expr_txt, " are not all TRUE")
+            } else {
+                paste0(expr_txt, " is not TRUE")
+            }
         }
         # include local message if available
         if (is.null(local_msg)) {
@@ -573,16 +602,20 @@
         msg = paste0("value should be <= ", max)
     )
     # exclusive_min and exclusive_max checks
-    .check_that(
-        all(x > exclusive_min),
-        local_msg = local_msg,
-        msg = paste0("value should be > ", exclusive_min)
-    )
-    .check_that(
-        all(x < exclusive_max),
-        local_msg = local_msg,
-        msg = paste0("value should be < ", exclusive_max)
-    )
+    if (is.finite(exclusive_min)) {
+        .check_that(
+            all(x > exclusive_min),
+            local_msg = local_msg,
+            msg = paste0("value should be > ", exclusive_min)
+        )
+    }
+    if (is.finite(exclusive_max)) {
+        .check_that(
+            all(x < exclusive_max),
+            local_msg = local_msg,
+            msg = paste0("value should be < ", exclusive_max)
+        )
+    }
 }
 #' @rdname check_functions
 #' @keywords internal
@@ -661,8 +694,7 @@
                        local_msg = NULL,
                        msg = NULL) {
     # check for null and exit if it is allowed
-    if (allow_null && is.null(x)) {
-    }
+    if (allow_null && is.null(x)) {}
     # check NULL
     .check_null(x, local_msg = local_msg, msg = msg)
     # check type
@@ -1124,6 +1156,7 @@
 #' @param  msg Error message
 #' @return Called for side effects.
 #' @keywords internal
+#' @noRd
 .check_date_parameter <- function(x,
                                   len_min = 1L,
                                   len_max = 1L,
@@ -1297,7 +1330,7 @@
 #' @title Check is period parameter is valid
 #' @name .check_period
 #' @describeIn Check if a character string is a valid \code{period}.
-#' @returns called for side effects
+#' @return called for side effects
 #' @noRd
 .check_period <- function(period) {
     .check_set_caller(".check_period")
@@ -1308,7 +1341,7 @@
 #' @describeIn Check if dates are part of the timeline of an object
 #' @param dates    Vector of dates
 #' @param tile     Tile
-#' @returns called for side effects
+#' @return called for side effects
 #' @noRd
 .check_dates_timeline <- function(dates, tile) {
     .check_set_caller(".check_dates_timeline")
@@ -1392,6 +1425,54 @@
 .check_processed_labels <- function(values, n_labels) {
     .check_set_caller(".check_processed_labels")
     .check_that(ncol(values) == n_labels)
+}
+#' @title Is the batch size used for GPU processing valid?
+#' @name .check_batch_size
+#' @param batch_size number of rows sent to the GPU in each forward pass
+#' @return Called for side effects.
+#' @keywords internal
+#' @noRd
+.check_batch_size <- function(batch_size) {
+    # This is to help users to not create confusion between the train and
+    # predict batch sizes, in case of small values we throw an error
+    .check_int_parameter(
+        batch_size,
+        min = .conf("torch_min_batch_size"),
+        msg = .conf("messages", ".check_batch_size")
+    )
+}
+#' @title Is the the block size valid?
+#' @name .check_block_size
+#' @param block_size number of rows and cols to read and written
+#' @param data       a data cube.
+#' @return Called for side effects.
+#' @keywords internal
+#' @noRd
+.check_block_size <- function(block_size, cube) {
+    if (.has_not(block_size)) {
+        return(invisible(NULL))
+    }
+    # Check block size names
+    .check_chr_contains(
+        x = names(block_size),
+        contains = c("nrows", "ncols"),
+        discriminator = "all_of",
+        .conf("messages", ".check_block_size")
+    )
+    # Check the numbers of rows
+    .check_int_parameter(
+        block_size[["nrows"]],
+        min = 2L,
+        max = .cube_nrows(cube),
+        msg = .conf("messages", ".check_block_size")
+    )
+    # Check number of cols
+    .check_int_parameter(
+        block_size[["ncols"]],
+        min = 2L,
+        max = .cube_ncols(cube),
+        msg = .conf("messages", ".check_block_size")
+    )
 }
 #' @title Prepare default message for invalid parameter
 #' @title Prepare default message for variable
@@ -1543,6 +1624,64 @@
     samples <- .ml_samples(model)
     .check_samples(samples)
 }
+#' @title Does the input data contain a sits encoder?
+#' @name .check_is_sits_encoder
+#' @param model a sits encoder
+#' @return Called for side effects.
+#' @keywords internal
+#' @noRd
+.check_is_sits_encoder <- function(model) {
+    .check_set_caller(".check_is_sits_encoder")
+    .check_that(inherits(model, "sits_encoder"))
+    # Check model samples
+    samples <- .ml_samples(model)
+    .check_samples(samples)
+}
+#' @title Does the input data contain a sits encoder?
+#' @name .check_is_encoder_method
+#' @param encoder_method a sits encoder
+#' @return Called for side effects.
+#' @keywords internal
+#' @noRd
+.check_is_encoder_method <- function(encoder_method) {
+    .check_set_caller(".check_is_sits_encoder")
+    # Check if the user passed the right model
+    params <- names(as.list(formals(encoder_method)))
+    .check_that(!"embedding_dim" %in% params)
+    invisible(NULL)
+}
+#' @title Were any time series retrieved?
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @name .check_samples_retrieved
+#' @keywords internal
+#' @noRd
+#' @param n_retrieved Number of samples retrieved
+#' @return Called for side effects.
+#' @details
+#' Samples with no rows break later, far from the cause. Fail here instead.
+#' A partial retrieval is not an error: the samples retrieved are usable.
+.check_samples_retrieved <- function(n_retrieved) {
+    .check_set_caller(".check_samples_retrieved")
+    .check_that(n_retrieved > 0L)
+}
+#' @title Is the data of a generic neither NULL nor NA?
+#' @noRd
+#' @param data samples, patterns or a cube
+#' @return Called for side effects.
+#' @details
+#' Generics call it before they dispatch, so the rule follows the class.
+.check_data <- function(data) {
+    UseMethod(".check_data", data)
+}
+#' @export
+.check_data.default <- function(data) {
+    .check_na_null_parameter(data)
+}
+#' @export
+.check_data.patterns <- function(data) {
+    # patterns have no location, so NA in the coordinates is expected
+    .check_na_null_parameter(data[setdiff(colnames(data), .pattern_no_loc)])
+}
 #' @title Does the data contain the cols of sample data and is not empty?
 #' @noRd
 #' @param data a sits tibble
@@ -1552,11 +1691,17 @@
 .check_samples <- function(data) {
     # set caller to show in errors
     .check_set_caller(".check_samples")
-    .check_na_null_parameter(data)
     UseMethod(".check_samples", data)
 }
 #' @export
 .check_samples.sits <- function(data) {
+    .check_na_null_parameter(data)
+    .check_that(all(.conf("df_sample_columns") %in% colnames(data)))
+    .check_content_data_frame(data)
+}
+#' @export
+.check_samples.patterns <- function(data) {
+    .check_data(data)
     .check_that(all(.conf("df_sample_columns") %in% colnames(data)))
     .check_content_data_frame(data)
 }
@@ -1575,14 +1720,64 @@
 .check_raster_cube_files <- function(x, ...) {
     .check_set_caller(".check_raster_cube_files")
     # check for data access
+    path <- .tile_path(x)
     rast <- tryCatch(
-        .raster_open_rast(.tile_path(x)),
+        .raster_open_rast(path),
         error = function(e) {
             NULL
         }
     )
+    # GDAL keeps the connection to a remote image after its server closes
+    # it, and the exit of R fails writing to it (SIGPIPE)
+    if (.file_is_remote(path)) {
+        .raster_clear_vsi_cache()
+    }
     # return error if data is not accessible
     .check_that(.has(rast))
+}
+#' @title Does the rules are valid for the given cube?
+#' @noRd
+#' @param cube a sits probs cube
+#' @param rules       Expressions to be evaluated (named list).
+#' @return Called for side effects.
+.check_reclassify_probs_rules <- function(cube, rules) {
+    cube_labels <- .cube_labels(cube)
+    # Check if rules are named
+    .check_that(
+        all(.has_name(rules)),
+        msg = .conf("messages", ".recl_probs_rules_named")
+    )
+    labels_lhs <- names(rules)
+    labels_rhs <- unlist(lapply(rules, function(expr) {
+        eval(as.list(expr)[[3L]])
+    }), use.names = FALSE)
+    invalid <- !labels_rhs %in% cube_labels
+    # Check for non existent labels
+    .check_that(
+        !any(invalid),
+        msg = sprintf(
+            .conf("messages", ".recl_probs_rules_cube"),
+            paste(labels_rhs[invalid], collapse = ", ")
+        )
+    )
+    # Check for duplication of LHS labels
+    .check_that(!any(duplicated(labels_lhs)),
+        msg = .conf("messages", ".recl_probs_rules_dup_lhs")
+    )
+    # Check for duplication of RHS labels
+    .check_that(
+        !any(duplicated(labels_rhs)),
+        msg = .conf("messages", ".recl_probs_rules_dup_rhs")
+    )
+    # Check for implicit overwrite of LHS labels
+    dropping <- labels_lhs %in% setdiff(cube_labels, labels_rhs)
+    .check_that(
+        !any(dropping),
+        msg = sprintf(
+            .conf("messages", ".recl_probs_rules_labels_drop"),
+            paste(labels_lhs[dropping], collapse = ", ")
+        )
+    )
 }
 #' @title Does input data has time series?
 #' @name .check_samples_ts
@@ -1624,6 +1819,66 @@
     n_bands <- unique(lengths(data[["time_series"]]))
     .check_that(length(n_bands) == 1L)
 }
+#' @title Does input data has embeddings?
+#' @name .check_samples_embeddings
+#' @param data a sits tibble
+#' @return Called for side effects.
+#' @keywords internal
+#' @noRd
+.check_samples_embeddings <- function(data) {
+    .check_set_caller(".check_samples_embeddings")
+    .check_samples(data)
+    .check_that("time_series" %in% colnames(data))
+    # check there is an Index column
+    .check_samples_embeddings_index(data)
+    # check if all samples have the same bands
+    .check_samples_embeddings_bands(data)
+    # check if all samples have valid values
+    .check_samples_embeddings_range(data)
+}
+#' @title Is there an index column in the time series?
+#' @name .check_samples_embeddings_index
+#' @param data a sits tibble
+#' @return Called for side effects.
+#' @keywords internal
+#' @noRd
+.check_samples_embeddings_index <- function(data) {
+    .check_set_caller(".check_samples_embeddings_index")
+    # Get unnested time series
+    ts_data <- .samples_ts(data)
+    # check there is an Index column
+    .check_that(x = "Index" %in% colnames(ts_data))
+}
+#' @title Are the bands in the time series the same?
+#' @name .check_samples_embeddings_bands
+#' @param data a sits tibble
+#' @return Called for side effects.
+#' @keywords internal
+#' @noRd
+.check_samples_embeddings_bands <- function(data) {
+    .check_set_caller(".check_samples_embeddings_bands")
+    # check if all samples have the same bands
+    n_bands <- unique(lengths(data[["time_series"]]))
+    .check_that(length(n_bands) == 1L)
+}
+#' @title Are the values in the time series well-defined(finite)?
+#' @name .check_samples_embeddings_range
+#' @param data a sits tibble
+#' @return Called for side effects.
+#' @keywords internal
+#' @noRd
+.check_samples_embeddings_range <- function(data) {
+    .check_set_caller(".check_samples_embeddings_range")
+    # check if all samples have finite values
+    has_non_finite <- any(vapply(data[["time_series"]], function(ts) {
+        # keep only numeric columns (drops Index automatically)
+        num <- ts[, vapply(ts, is.numeric, logical(1)), drop = FALSE]
+        x <- as.matrix(num)
+        any(!is.finite(x))
+    }, logical(1)))
+
+    .check_that(!has_non_finite)
+}
 #' @title Can the input data be used for training?
 #' @name .check_samples_train
 #' @param data a sits tibble
@@ -1638,6 +1893,22 @@
     .check_that(!("NoClass" %in% sample_labels) &&
         !("" %in% sample_labels) &&
         !anyNA(sample_labels))
+    # Get unnested time series
+    ts <- .ts(data)
+    # check there are no NA in distances
+    .check_that(!(anyNA(ts)))
+    # check samples timeline
+    .check_samples_timeline(data)
+}
+#' @title Can the input data be used for pre-training?
+#' @name .check_samples_pre_train
+#' @param data a sits tibble
+#' @return Called for side effects.
+#' @keywords internal
+#' @noRd
+.check_samples_pre_train <- function(data) {
+    .check_set_caller(".check_samples_train")
+    .check_samples_ts(data)
     # Get unnested time series
     ts <- .ts(data)
     # check there are no NA in distances
@@ -1745,6 +2016,19 @@
 .check_smoothness <- function(smoothness, nlabels) {
     .check_set_caller(".check_smoothness")
     .check_that(length(smoothness) == 1L || length(smoothness) == nlabels)
+}
+#' @title Check samples_per_class parameter
+#' @name .check_samples_per_class
+#' @param samples_per_class a vector with the number of values to
+#' allocate per class
+#' @param labels    labels of the cube
+#' @return Called for side effects.
+#' @keywords internal
+#' @noRd
+.check_samples_per_class <- function(samples_per_class, labels) {
+    .check_set_caller(".check_samples_per_class")
+    n_labels <- length(samples_per_class)
+    .check_that(n_labels >= 1L && n_labels <= length(labels))
 }
 #' @title Check if data contains predicted and reference values
 #' @name .check_pred_ref_match
@@ -1863,16 +2147,27 @@
 }
 #' @title Check if roi or tiles are provided
 #' @name .check_roi_tiles
-#' @param roi           Region of interest
-#' @param tiles         Tiles to be included in cube
+#' @param roi         Region of interest
+#' @param tiles       Tiles to be included in cube
+#' @param allow_both  Allow both roi and tiles to be informed at the same
+#'                     time? Default is \code{FALSE}, in which case only
+#'                     one of \code{roi} or \code{tiles} can be informed.
 #' @return Called for side effects.
 #' @keywords internal
 #' @noRd
-.check_roi_tiles <- function(roi, tiles) {
+.check_roi_tiles <- function(roi, tiles, allow_both = FALSE) {
     # set caller to show in errors
     .check_set_caller(".check_roi_tiles")
-    # Ensures that only a spatial filter is informed
-    .check_that(xor(is.null(roi), is.null(tiles)))
+    if (allow_both) {
+        # Ensures that at least one spatial filter is informed
+        .check_that(
+            .has(roi) || .has(tiles),
+            msg = .conf("messages", ".check_roi_tiles_allow_both")
+        )
+    } else {
+        # Ensures that only a spatial filter is informed
+        .check_that(xor(is.null(roi), is.null(tiles)))
+    }
 }
 #' @title Check if grid system is supported
 #' @name .check_grid_system
@@ -1883,9 +2178,9 @@
 #' @keywords internal
 #' @noRd
 .check_grid_system <- function(grid_system) {
-    .check_chr_contains(
-        x = names(.conf("grid_systems")),
-        contains = grid_system,
+    .check_chr_within(
+        x = grid_system,
+        within = .conf_names("grid_systems"),
         case_sensitive = TRUE,
         discriminator = "one_of",
         can_repeat = FALSE,
@@ -1956,19 +2251,6 @@
     # set caller to show in errors
     .check_set_caller(".check_cube_tiles")
     .check_that(all(tiles %in% .cube_tiles(cube)))
-}
-#' @title Check if all rows in a cube has the same bands
-#' @name .check_cube_row_same_bands
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#' @param cube          Data cube
-#' @return Called for side effects.
-#' @keywords internal
-#' @noRd
-.check_cube_row_same_bands <- function(cube) {
-    bands <- purrr::map(.compact(slider::slide(cube, .tile_bands)), length)
-    bands <- .dissolve(bands)
-
-    .check_that(length(unique(bands)) == 1)
 }
 #' @title Check if  cubes have the same bbox
 #' @name .check_cubes_same_bbox
@@ -2149,9 +2431,9 @@
 .check_require_packages <- function(x, ...,
                                     msg = "Please install package(s)") {
     .check_set_caller(".check_require_packages")
-    are_packages_installed <- purrr::map_lgl(
-        x, requireNamespace,
-        quietly = TRUE
+    # some packages draw at load (torch: sample() in .onLoad)
+    are_packages_installed <- .rng_protect(
+        purrr::map_lgl(x, requireNamespace, quietly = TRUE)
     )
     .check_that(
         all(are_packages_installed),
@@ -2374,7 +2656,7 @@
 #' @keywords internal
 #' @noRd
 .check_band_in_bands <- function(band, bands) {
-    .check_set_caller("check_band_in_bands")
+    .check_set_caller(".check_band_in_bands")
     .check_chr_contains(
         x = bands,
         contains = band,
@@ -2412,20 +2694,6 @@
     .check_set_caller(".check_validation_file")
     if (is.character(validation)) {
         .check_that(tolower(.file_ext(validation)) == "csv")
-    }
-}
-#' @title Checks filter function
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#' @description
-#' Checks if the paramter is a function
-#' @param filter_fn     Filter function
-#' @return Called for side effects
-#' @keywords internal
-#' @noRd
-.check_filter_fn <- function(filter_fn = NULL) {
-    .check_set_caller(".check_filter_fn")
-    if (.has(filter_fn)) {
-        .check_that(is.function(filter_fn))
     }
 }
 #' @title Checks distance method
@@ -2466,7 +2734,7 @@
 .check_netrc_gdal <- function(attributes) {
     .check_set_caller(".check_netrc_gdal")
     # define if the current GDAL version is reading netrc from env variable
-    is_gdal_reading_netrc <- .gdal_version() >= "3.7.0"
+    is_gdal_reading_netrc <- .gdal_version() >= numeric_version("3.7.0")
     # define from where `netrc` file must be loaded
     # case 1 - gdal environment variable (requires GDAL >= 3.7.0)
     netrc_from_var <- ifelse(
@@ -2563,28 +2831,6 @@
     .check_chr_within(collection,
         within = .source_collections(source = source)
     )
-}
-#' @name .check_source_collection_token
-#' @noRd
-#' @description checks if a collection
-#' needs environmental variables.
-#'
-#' @return Called for side effects
-#'
-.check_source_collection_token <- function(source, collection) {
-    .check_set_caller(".check_source_collection_token")
-    token <- .try(
-        .conf(
-            "sources", source,
-            "collections", collection,
-            "token_vars"
-        ),
-        .default = "NO_TOKEN"
-    )
-    # Pre-condition - try to find the access key as an environment variable
-    if (token != "NO_TOKEN") {
-        .check_env_var(token)
-    }
 }
 #' @title Check band availability
 #' @name .check_bands_collection
@@ -2698,183 +2944,6 @@
     )
 }
 
-#' @title Preconditions for multi-layer perceptron
-#' @name .ckeck_pre_sits_mlp
-#'
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#'
-#' @param samples            Time series with the training samples.
-#' @param epochs             Number of iterations to train the model.
-#' @param batch_size         Number of samples per gradient update.
-#' @param layers             Vector with number of hidden nodes in each layer.
-#' @param dropout_rates      Vector with the dropout rates (0,1)
-#'                           for each layer.
-#' @param patience           Number of epochs without improvements until
-#'                           training stops.
-#' @param min_delta	         Minimum improvement in loss function
-#'                           to reset the patience counter.
-#' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
-#' @keywords internal
-#' @noRd
-#' @return                   Called for side effects.
-#'
-.check_pre_sits_mlp <- function(samples, epochs, batch_size,
-                                layers, dropout_rates,
-                                patience, min_delta, verbose) {
-    # Pre-conditions:
-    .check_samples_train(samples)
-    .check_int_parameter(epochs)
-    .check_int_parameter(batch_size)
-    .check_int_parameter(layers)
-    .check_num_parameter(dropout_rates,
-        min = 0.0, max = 1.0,
-        len_min = length(layers), len_max = length(layers)
-    )
-    .check_that(length(layers) == length(dropout_rates),
-        msg = .conf("messages", "sits_mlp_layers_dropout")
-    )
-    .check_int_parameter(patience)
-    .check_num_parameter(min_delta, min = 0.0)
-    .check_lgl_parameter(verbose)
-}
-#' @title Preconditions for temporal convolutional neural network models
-#' @name .check_pre_sits_tempcnn
-#'
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#'
-#' @param samples            Time series with the training samples.
-#' @param cnn_layers         Number of 1D convolutional filters per layer
-#' @param cnn_kernels        Size of the 1D convolutional kernels.
-#' @param cnn_dropout_rates  Dropout rates for 1D convolutional filters.
-#' @param dense_layer_nodes  Number of nodes in the dense layer.
-#' @param dense_layer_dropout_rate  Dropout rate (0,1) for the dense layer.
-#' @param epochs             Number of iterations to train the model.
-#' @param batch_size         Number of samples per gradient update.
-#' @param lr_decay_epochs    Number of epochs to reduce learning rate.
-#' @param lr_decay_rate      Decay factor for reducing learning rate.
-#' @param patience           Number of epochs without improvements until
-#'                           training stops.
-#' @param min_delta	         Minimum improvement in loss function
-#'                           to reset the patience counter.
-#' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
-#'
-#' @keywords internal
-#' @noRd
-#'
-#' @return                   Called for side effects.
-#'
-.check_pre_sits_tempcnn <- function(samples, cnn_layers, cnn_kernels,
-                                    cnn_dropout_rates, dense_layer_nodes,
-                                    dense_layer_dropout_rate, epochs, batch_size,
-                                    lr_decay_epochs, lr_decay_rate,
-                                    patience, min_delta, verbose) {
-    # Pre-conditions:
-    .check_samples_train(samples)
-    .check_int_parameter(cnn_layers, len_max = 2L^31L - 1L)
-    .check_int_parameter(cnn_kernels,
-        len_min = length(cnn_layers),
-        len_max = length(cnn_layers)
-    )
-    .check_num_parameter(cnn_dropout_rates,
-        min = 0.0, max = 1.0,
-        len_min = length(cnn_layers),
-        len_max = length(cnn_layers)
-    )
-    .check_int_parameter(dense_layer_nodes, len_max = 1L)
-    .check_num_parameter(dense_layer_dropout_rate,
-        min = 0.0, max = 1.0, len_max = 1L
-    )
-    .check_int_parameter(epochs)
-    .check_int_parameter(batch_size)
-    .check_int_parameter(lr_decay_epochs)
-    .check_num_parameter(lr_decay_rate, exclusive_min = 0.0, max = 1.0)
-    .check_int_parameter(patience)
-    .check_num_parameter(min_delta, min = 0.0)
-    .check_lgl_parameter(verbose)
-}
-#' @title Preconditions for ResNet models
-#' @name .check_pre_sits_resnet
-#'
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#'
-#' @param samples            Time series with the training samples.
-#' @param blocks             Number of 1D convolutional filters for
-#'                           each block of three layers.
-#' @param kernels            Size of the 1D convolutional kernels
-#' @param epochs             Number of iterations to train the model.
-#'                           for each layer of each block.
-#' @param batch_size         Number of samples per gradient update.
-#' @param validation_split   Fraction of training data
-#'                           to be used as validation data.
-#' @param lr_decay_epochs    Number of epochs to reduce learning rate.
-#' @param lr_decay_rate      Decay factor for reducing learning rate.
-#' @param patience           Number of epochs without improvements until
-#'                           training stops.
-#' @param min_delta	         Minimum improvement in loss function
-#'                           to reset the patience counter.
-#' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
-#'
-#' @keywords internal
-#' @noRd
-#'
-#' @return                   Called for side effects.
-#'
-.check_pre_sits_resnet <- function(samples, blocks, kernels,
-                                    epochs, batch_size,
-                                    lr_decay_epochs, lr_decay_rate,
-                                    patience, min_delta, verbose) {
-    # Pre-conditions:
-    .check_samples_train(samples)
-    .check_int_parameter(blocks, len_max = 2L^31L - 1L)
-    .check_int_parameter(kernels,
-                         len_min = length(blocks),
-                         len_max = length(blocks)
-    )
-    .check_int_parameter(epochs)
-    .check_int_parameter(batch_size)
-    .check_int_parameter(lr_decay_epochs)
-    .check_num_parameter(lr_decay_rate, exclusive_min = 0.0, max = 1.0)
-    .check_int_parameter(patience)
-    .check_num_parameter(min_delta, min = 0.0)
-    .check_lgl_parameter(verbose)
-}
-#' @title Preconditions for Lightweight Temporal Self-Attention Encoder
-#'        and Temporal Self-Attention Encoder.
-#' @name .check_pre_sits_lighttae
-#'
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#'
-#' @param samples            Time series with the training samples
-#'                           (tibble of class "sits").
-#' @param epochs             Number of iterations to train the model
-#'                           (integer, min = 1, max = 20000).
-#' @param batch_size         Number of samples per gradient update
-#'                           (integer, min = 16L, max = 2048L)
-#' @param lr_decay_epochs    Number of epochs to reduce learning rate.
-#' @param lr_decay_rate      Decay factor for reducing learning rate.
-#' @param patience           Number of epochs without improvements until
-#'                           training stops.
-#' @param min_delta	         Minimum improvement in loss function
-#'                           to reset the patience counter.
-#' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
-#'
-#' @keywords internal
-#' @noRd
-#' @return Called for side effects.
-#'
-.check_pre_sits_lighttae <- function(samples, epochs, batch_size,
-                                     lr_decay_epochs, lr_decay_rate,
-                                     patience, min_delta, verbose) {
-    # Pre-conditions:
-    .check_samples_train(samples)
-    .check_int_parameter(epochs, min = 1L, max = 20000L)
-    .check_int_parameter(batch_size, min = 16L, max = 2048L)
-    .check_int_parameter(lr_decay_epochs, min = 1L)
-    .check_num_parameter(lr_decay_rate, exclusive_min = 0.0, max = 1.0)
-    .check_int_parameter(patience, min = 1L)
-    .check_num_parameter(min_delta, min = 0.0)
-    .check_lgl_parameter(verbose)
-}
 #' @title Check for block object consistency
 #' @name .check_raster_block
 #' @keywords internal
@@ -2954,6 +3023,48 @@
         )
     )
 }
+#' @title Check if model supports bands
+#' @name .check_model_has_bands
+#' @keywords internal
+#' @noRd
+#' @param ml_model    ML/DL model.
+#' @param bands      Character vector with band names
+#' @return  No value, called for side effects.
+.check_model_has_bands <- function(ml_model, bands) {
+    # set caller to show in errors
+    .check_set_caller(".check_model_has_bands")
+    # pre-conditions
+    .check_that(all(.ml_bands(ml_model) %in% bands),
+        msg = .conf("messages", ".check_model_has_bands")
+    )
+}
+#' @title Check that the training set fills one batch
+#' @name .check_train_batch
+#' @keywords internal
+#' @noRd
+#' @param n_train     Number of items of the training set.
+#' @param batch_size  Batch size of the training.
+#' @return  No value, called for side effects.
+.check_train_batch <- function(n_train, batch_size) {
+    .check_set_caller(".check_train_batch")
+    # luz drops an incomplete last batch, so a smaller set trains nothing
+    .check_that(n_train >= batch_size)
+}
+#' @title Check torch model version for compatibility
+#' @name .check_torch_model_version
+#' @keywords internal
+#' @noRd
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
+#' @author Felipe Souza, \email{lipecaso@@gmail.com}
+#' @param ml_model    ML/DL model.
+#' @return  No value, called for side effects.
+.check_torch_model_version <- function(ml_model) {
+    # pre-conditions
+    .check_that(
+        !".torch_as_dataset" %in% all.names(body(ml_model)),
+        msg = .conf("messages", ".check_torch_model_version")
+    )
+}
 #' @title Check if grid system is supported
 #' @name .check_snic_grid
 #' @author Rolf Simoes, \email{rolf.simoes@@gmail.com}
@@ -2971,4 +3082,441 @@
         can_repeat = FALSE,
         msg = .conf("messages", ".check_snic_grid")
     )
+}
+#' @title Preconditions for multi-layer perceptron
+#' @name .ckeck_pre_sits_mlp
+#'
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#'
+#' @param samples            Time series with the training samples.
+#' @param epochs             Number of iterations to train the model.
+#' @param batch_size         Number of samples per gradient update.
+#' @param layers             Vector with number of hidden nodes in each layer.
+#' @param dropout_rates      Vector with the dropout rates (0,1)
+#'                           for each layer.
+#' @param patience           Number of epochs without improvements until
+#'                           training stops.
+#' @param min_delta	         Minimum improvement in loss function
+#'                           to reset the patience counter.
+#' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
+#' @keywords internal
+#' @noRd
+#' @return                   Called for side effects.
+#'
+.check_pre_sits_mlp <- function(samples, epochs, batch_size,
+                                layers, dropout_rates,
+                                patience, min_delta, embedding_dim,
+                                verbose) {
+    # Pre-conditions:
+    if (.has(embedding_dim)) {
+        .check_samples_pre_train(samples)
+    } else {
+        .check_samples_train(samples)
+    }
+    .check_int_parameter(epochs)
+    .check_int_parameter(batch_size)
+    .check_int_parameter(layers)
+    .check_num_parameter(dropout_rates,
+        min = 0.0, max = 1.0,
+        len_min = length(layers), len_max = length(layers)
+    )
+    .check_that(length(layers) == length(dropout_rates),
+        msg = .conf("messages", "sits_mlp_layers_dropout")
+    )
+    .check_int_parameter(patience)
+    .check_num_parameter(min_delta, min = 0.0)
+    .check_lgl_parameter(verbose)
+}
+#' @title Preconditions for temporal convolutional neural network models
+#' @name .check_pre_sits_tempcnn
+#'
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#'
+#' @param samples            Time series with the training samples.
+#' @param cnn_layers         Number of 1D convolutional filters per layer
+#' @param cnn_kernels        Size of the 1D convolutional kernels.
+#' @param cnn_dropout_rates  Dropout rates for 1D convolutional filters.
+#' @param dense_layer_nodes  Number of nodes in the dense layer.
+#' @param dense_layer_dropout_rate  Dropout rate (0,1) for the dense layer.
+#' @param epochs             Number of iterations to train the model.
+#' @param batch_size         Number of samples per gradient update.
+#' @param lr_decay_epochs    Number of epochs to reduce learning rate.
+#' @param lr_decay_rate      Decay factor for reducing learning rate.
+#' @param patience           Number of epochs without improvements until
+#'                           training stops.
+#' @param min_delta	         Minimum improvement in loss function
+#'                           to reset the patience counter.
+#' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
+#'
+#' @keywords internal
+#' @noRd
+#'
+#' @return                   Called for side effects.
+#'
+.check_pre_sits_tempcnn <- function(samples, cnn_layers, cnn_kernels,
+                                    cnn_dropout_rates, dense_layer_nodes,
+                                    dense_layer_dropout_rate, epochs, batch_size,
+                                    lr_decay_epochs, lr_decay_rate,
+                                    patience, min_delta, embedding_dim,
+                                    verbose) {
+    # Pre-conditions:
+    if (.has(embedding_dim)) {
+        .check_samples_pre_train(samples)
+    } else {
+        .check_samples_train(samples)
+    }
+    .check_int_parameter(cnn_layers, len_max = 2L^31L - 1L)
+    .check_int_parameter(cnn_kernels,
+        len_min = length(cnn_layers),
+        len_max = length(cnn_layers)
+    )
+
+    .check_num_parameter(cnn_dropout_rates,
+        min = 0.0, max = 1.0,
+        len_min = length(cnn_layers),
+        len_max = length(cnn_layers)
+    )
+    .check_int_parameter(dense_layer_nodes, len_max = 1L)
+    .check_num_parameter(dense_layer_dropout_rate,
+        min = 0.0, max = 1.0, len_max = 1L
+    )
+    .check_int_parameter(epochs)
+    .check_int_parameter(batch_size)
+    .check_int_parameter(lr_decay_epochs)
+    .check_num_parameter(lr_decay_rate, exclusive_min = 0.0, max = 1.0)
+    .check_int_parameter(patience)
+    .check_num_parameter(min_delta, min = 0.0)
+    .check_lgl_parameter(verbose)
+}
+#' @title Preconditions for ResNet models
+#' @name .check_pre_sits_resnet
+#'
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#'
+#' @param samples            Time series with the training samples.
+#' @param blocks             Number of 1D convolutional filters for
+#'                           each block of three layers.
+#' @param kernels            Size of the 1D convolutional kernels
+#' @param epochs             Number of iterations to train the model.
+#'                           for each layer of each block.
+#' @param batch_size         Number of samples per gradient update.
+#' @param validation_split   Fraction of training data
+#'                           to be used as validation data.
+#' @param lr_decay_epochs    Number of epochs to reduce learning rate.
+#' @param lr_decay_rate      Decay factor for reducing learning rate.
+#' @param patience           Number of epochs without improvements until
+#'                           training stops.
+#' @param min_delta	         Minimum improvement in loss function
+#'                           to reset the patience counter.
+#' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
+#'
+#' @keywords internal
+#' @noRd
+#'
+#' @return                   Called for side effects.
+#'
+.check_pre_sits_resnet <- function(samples, blocks, kernels,
+                                   epochs, batch_size,
+                                   lr_decay_epochs, lr_decay_rate,
+                                   patience, min_delta, embedding_dim,
+                                   verbose) {
+    # Pre-conditions:
+    if (.has(embedding_dim)) {
+        .check_samples_pre_train(samples)
+    } else {
+        .check_samples_train(samples)
+    }
+    .check_int_parameter(blocks, len_max = 2L^31L - 1L)
+    .check_int_parameter(kernels,
+        len_min = length(blocks),
+        len_max = length(blocks)
+    )
+    .check_int_parameter(epochs)
+    .check_int_parameter(batch_size)
+    .check_int_parameter(lr_decay_epochs)
+    .check_num_parameter(lr_decay_rate, exclusive_min = 0.0, max = 1.0)
+    .check_int_parameter(patience)
+    .check_num_parameter(min_delta, min = 0.0)
+    .check_lgl_parameter(verbose)
+}
+#' @title Preconditions for Lightweight Temporal Self-Attention Encoder
+#'        and Temporal Self-Attention Encoder.
+#' @name .check_pre_sits_lighttae
+#'
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#'
+#' @param samples            Time series with the training samples
+#'                           (tibble of class "sits").
+#' @param epochs             Number of iterations to train the model
+#'                           (integer, min = 1, max = 20000).
+#' @param batch_size         Number of samples per gradient update
+#'                           (integer, min = 16L, max = 2048L)
+#' @param lr_decay_epochs    Number of epochs to reduce learning rate.
+#' @param lr_decay_rate      Decay factor for reducing learning rate.
+#' @param patience           Number of epochs without improvements until
+#'                           training stops.
+#' @param min_delta	         Minimum improvement in loss function
+#'                           to reset the patience counter.
+#' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
+#'
+#' @keywords internal
+#' @noRd
+#' @return Called for side effects.
+#'
+.check_pre_sits_lighttae <- function(samples, epochs, batch_size,
+                                     lr_decay_epochs, lr_decay_rate,
+                                     patience, min_delta,
+                                     embedding_dim, verbose) {
+    # Pre-conditions:
+    if (.has(embedding_dim)) {
+        .check_samples_pre_train(samples)
+    } else {
+        .check_samples_train(samples)
+    }
+    .check_int_parameter(epochs, min = 1L, max = 20000L)
+    .check_int_parameter(batch_size, min = 16L, max = 2048L)
+    .check_int_parameter(lr_decay_epochs, min = 1L)
+    .check_num_parameter(lr_decay_rate, exclusive_min = 0.0, max = 1.0)
+    .check_int_parameter(patience, min = 1L)
+    .check_num_parameter(min_delta, min = 0.0)
+    .check_lgl_parameter(verbose)
+}
+
+#' @title Preconditions for masked autoencoder
+#' @name .ckeck_pre_sits_mae
+#'
+#' @author Alexandre Assuncao, \email{alexcarssuncao@@gmail.com}
+#'
+#' @param samples            Time series with the training samples.
+#' @param epochs             Number of iterations to train the model.
+#' @param batch_size         Number of samples per gradient update.
+#' @param encoder            Character. Which encoder backbone to use.
+#' @param decoder_width      Number of neurons in decoder MLP middle layer.
+#' @param masking_method     Character. How to select masked positions.
+#' @param mask_ratio         Numeric in (0,1). Fraction of time-steps to mask.
+#' @param bands_prefix       Character. Prefix of each embedding dimension.
+#' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
+#' @keywords internal
+#' @noRd
+#' @return                   Called for side effects.
+#'
+.check_pre_sits_mae <- function(samples,
+                                epochs,
+                                batch_size,
+                                encoder,
+                                decoder_width,
+                                masking_method,
+                                mask_ratio,
+                                masked_bands,
+                                bands_prefix,
+                                verbose) {
+    # Pre-conditions:
+    .check_samples_pre_train(samples)
+    .check_int_parameter(epochs, min = 1L, max = 1000L)
+    .check_int_parameter(batch_size, min = 16L, max = 2048L)
+    .check_that(is.function(encoder))
+    .check_int_parameter(decoder_width, min = 1L)
+    .check_chr_within(
+        x = masking_method,
+        within = c("random", "contiguous"),
+        msg = .conf("messages", "sits_mae_invalid_masking_method")
+    )
+    .check_chr(masked_bands,
+        allow_empty = FALSE,
+        len_min = 1L,
+        allow_null = TRUE
+    )
+    if (!is.null(masked_bands)) {
+        .check_length(intersect(masked_bands, .samples_bands(samples)),
+            len_min = 1L,
+            msg = .conf("messages", "sits_mae_invalid_masked_bands")
+        )
+    }
+    .check_num_parameter(mask_ratio, min = 0.0, max = 1.0)
+    .check_chr_parameter(
+        x = bands_prefix,
+        allow_empty = FALSE,
+        len_min = 1L
+    )
+    .check_lgl_parameter(verbose)
+}
+#' @title Preconditions for Barlow Twins contrastive pre-training
+#' @name .check_pre_sits_barlow_twins
+#'
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#'
+#' @param samples          Time series with the training samples.
+#' @param epochs           Number of training iterations.
+#' @param batch_size       Number of samples per gradient update.
+#' @param encoder_model    Encoder backbone factory function.
+#' @param bands_prefix     Character prefix for embedding dimension names.
+#' @param verbose          Verbosity flag (logical).
+#' @keywords internal
+#' @noRd
+#' @return Called for side effects.
+.check_pre_sits_barlow_twins <- function(samples,
+                                         epochs,
+                                         batch_size,
+                                         encoder_model,
+                                         bands_prefix,
+                                         verbose) {
+    .check_samples_pre_train(samples)
+    .check_int_parameter(epochs, min = 1L, max = 1000L)
+    .check_int_parameter(batch_size, min = 16L, max = 2048L)
+    .check_that(is.function(encoder_model))
+    .check_chr_parameter(
+        x           = bands_prefix,
+        allow_empty = FALSE,
+        len_min     = 1L
+    )
+    .check_lgl_parameter(verbose)
+}
+
+#' @title Pre-conditions for \code{sits_contrastive_learning}
+#' @name .check_pre_sits_contrastive_learning
+#'
+#' @author Alexandre Assuncao, \email{alexcarssuncao@@gmail.com}
+#'
+#' @param samples         Time series with the training samples.
+#' @param epochs          Number of training iterations.
+#' @param batch_size      Number of samples per gradient update.
+#' @param encoder_model   Encoder backbone factory function.
+#' @param bands_prefix    Character prefix for embedding dimension names.
+#' @param verbose         Verbosity flag (logical).
+#' @keywords internal
+#' @noRd
+#' @return Called for side effects.
+.check_pre_sits_contrastive_learning <- function(samples,
+                                                 epochs,
+                                                 batch_size,
+                                                 encoder_model,
+                                                 bands_prefix,
+                                                 verbose) {
+    .check_samples_pre_train(samples)
+    .check_int_parameter(epochs, min = 1L, max = 1000L)
+    .check_int_parameter(batch_size, min = 16L, max = 2048L)
+    .check_that(is.function(encoder_model))
+    .check_chr_parameter(
+        x           = bands_prefix,
+        allow_empty = FALSE,
+        len_min     = 1L
+    )
+    .check_lgl_parameter(verbose)
+}
+
+#' @title Pre-conditions for \code{sits_ssl_barlow_twins}
+#' @name .check_pre_sits_ssl_barlow_twins
+#'
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#'
+#' @param samples       Time series with the training samples.
+#' @param epochs        Number of training iterations.
+#' @param batch_size    Number of samples per gradient update.
+#' @param encoder_model Encoder backbone factory function.
+#' @param bt_lambda     Weight of the redundancy-reduction (off-diagonal) term.
+#' @param bands_prefix  Character prefix for embedding dimension names.
+#' @param verbose       Verbosity flag (logical).
+#' @keywords internal
+#' @noRd
+#' @return Called for side effects.
+.check_pre_sits_ssl_barlow_twins <- function(samples,
+                                             epochs,
+                                             batch_size,
+                                             encoder_model,
+                                             bt_lambda,
+                                             bands_prefix,
+                                             verbose) {
+    .check_samples_pre_train(samples)
+    .check_int_parameter(epochs, min = 1L, max = 1000L)
+    .check_int_parameter(batch_size, min = 16L, max = 2048L)
+    .check_that(is.function(encoder_model))
+    .check_num_parameter(bt_lambda, min = 0)
+    .check_chr_parameter(
+        x           = bands_prefix,
+        allow_empty = FALSE,
+        len_min     = 1L
+    )
+    .check_lgl_parameter(verbose)
+}
+
+#' @title Pre-condition checks for \code{sits_ssl_lejepa()}
+#' @name .check_pre_sits_ssl_lejepa
+#'
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#'
+#' @param samples       Time series with the training samples.
+#' @param epochs        Number of training iterations.
+#' @param batch_size    Number of samples per gradient update.
+#' @param encoder_model Encoder backbone factory function.
+#' @param lambda        Trade-off between invariance and SIGReg.
+#' @param num_knots     Number of quadrature knots for SIGReg.
+#' @param num_slices    Number of random projection directions for SIGReg.
+#' @param bands_prefix  Character prefix for embedding dimension names.
+#' @param verbose       Verbosity flag (logical).
+#' @keywords internal
+#' @noRd
+#' @return Called for side effects.
+.check_pre_sits_ssl_lejepa <- function(samples,
+                                       epochs,
+                                       batch_size,
+                                       encoder_model,
+                                       lambda,
+                                       num_knots,
+                                       num_slices,
+                                       bands_prefix,
+                                       verbose) {
+    .check_samples_pre_train(samples)
+    .check_int_parameter(epochs, min = 1L, max = 1000L)
+    .check_int_parameter(batch_size, min = 16L, max = 2048L)
+    .check_that(is.function(encoder_model))
+    .check_num_parameter(lambda, exclusive_min = 0, max = 1)
+    .check_int_parameter(num_knots, min = 3L, max = 100L)
+    .check_int_parameter(num_slices, min = 16L, max = 2048L)
+    .check_chr_parameter(
+        x           = bands_prefix,
+        allow_empty = FALSE,
+        len_min     = 1L
+    )
+    .check_lgl_parameter(verbose)
+}
+
+#' @title Pre-condition checks for \code{sits_ssl_vicreg()}
+#' @name .check_pre_sits_ssl_vicreg
+#'
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#'
+#' @param samples       Time series with the training samples.
+#' @param epochs        Number of training iterations.
+#' @param batch_size    Number of samples per gradient update.
+#' @param encoder_model Encoder backbone factory function.
+#' @param sim_coeff     Weight of the invariance (MSE) term.
+#' @param std_coeff     Weight of the variance (hinge) term.
+#' @param cov_coeff     Weight of the covariance (off-diagonal) term.
+#' @param bands_prefix  Character prefix for embedding dimension names.
+#' @param verbose       Verbosity flag (logical).
+#' @keywords internal
+#' @noRd
+#' @return Called for side effects.
+.check_pre_sits_ssl_vicreg <- function(samples,
+                                       epochs,
+                                       batch_size,
+                                       encoder_model,
+                                       sim_coeff,
+                                       std_coeff,
+                                       cov_coeff,
+                                       bands_prefix,
+                                       verbose) {
+    .check_samples_pre_train(samples)
+    .check_int_parameter(epochs, min = 1L, max = 1000L)
+    .check_int_parameter(batch_size, min = 16L, max = 2048L)
+    .check_that(is.function(encoder_model))
+    .check_num_parameter(sim_coeff, min = 0)
+    .check_num_parameter(std_coeff, min = 0)
+    .check_num_parameter(cov_coeff, min = 0)
+    .check_chr_parameter(
+        x           = bands_prefix,
+        allow_empty = FALSE,
+        len_min     = 1L
+    )
+    .check_lgl_parameter(verbose)
 }

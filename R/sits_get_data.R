@@ -105,6 +105,7 @@
 #'     )
 #' }
 #'
+#' @family training data
 #' @export
 sits_get_data <- function(cube, samples, ...) {
     .check_set_caller("sits_get_data")
@@ -118,6 +119,70 @@ sits_get_data <- function(cube, samples, ...) {
         class(samples) <- c(.file_ext(samples), class(samples))
     }
     UseMethod("sits_get_data", samples)
+}
+
+#' @title Get time series from a Parquet file of samples
+#' @name sits_get_data.parquet
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#'
+#' @description Reads a Parquet file of samples and extracts the time series
+#'   of each sample from the cube.
+#'
+#'   The file is read with \code{\link[sits]{sits_from_parquet}}, which
+#'   collapses the long layout to one row per sample. A point is never
+#'   extracted twice. Series already in the file are discarded.
+#'
+#' @param cube       Data cube from which data is to be retrieved.
+#' @param samples    Path to a Parquet file with sample locations.
+#' @param ...        Other parameters for specific types of samples.
+#' @param bands      Bands to be retrieved - optional.
+#' @param crs        Default crs for the samples.
+#' @param impute_fn  Imputation function to remove NA.
+#' @param multicores Number of threads to process the time series.
+#' @param progress   Show progress bar?
+#' @return           Time series (tibble of class "sits").
+#'
+#' @note Requires the \code{arrow} and \code{jsonlite} packages.
+#'
+#' @examples
+#' if (sits_run_examples()) {
+#'     cube <- sits_cube(
+#'         source = "BDC",
+#'         collection = "MOD13Q1-6.1",
+#'         data_dir = system.file("extdata/raster/mod13q1", package = "sits")
+#'     )
+#'     # samples inside the cube, written to a Parquet file
+#'     csv_file <- system.file("extdata/samples/samples_sinop_crop.csv",
+#'         package = "sits"
+#'     )
+#'     samples_csv <- sits_get_data(cube, samples = csv_file)
+#'     parquet_file <- paste0(tempdir(), "/samples.parquet")
+#'     sits_to_parquet(samples_csv, file = parquet_file)
+#'     samples <- sits_get_data(cube, samples = parquet_file)
+#' }
+#' @export
+sits_get_data.parquet <- function(cube,
+                                  samples,
+                                  ...,
+                                  bands = NULL,
+                                  crs = "EPSG:4326",
+                                  impute_fn = impute_linear(),
+                                  multicores = 2L,
+                                  progress = FALSE) {
+    .check_set_caller("sits_get_data_parquet")
+    .check_require_packages(c("arrow", "jsonlite"))
+    # collapses the long layout, so a point is not extracted twice
+    # unclass because the dispatch added "parquet" to the file path
+    samples <- sits_from_parquet(unclass(samples))
+    sits_get_data(
+        cube = cube,
+        samples = samples,
+        bands = bands,
+        crs = crs,
+        impute_fn = impute_fn,
+        multicores = multicores,
+        progress = progress
+    )
 }
 
 #' @title Get time series using CSV files
@@ -168,6 +233,7 @@ sits_get_data.csv <- function(cube,
                               impute_fn = impute_linear(),
                               multicores = 2L,
                               progress = FALSE) {
+    .check_set_caller("sits_get_data_csv")
     # Pre-conditions
     bands <- .default(bands, .cube_bands(cube))
     .check_cube_bands(cube, bands = bands)
@@ -606,6 +672,12 @@ sits_get_data.data.frame <- function(cube,
     .check_chr_parameter(label, allow_null = TRUE)
     .check_crs(crs)
     .check_int_parameter(multicores, min = 1)
+    # an index column marks a long table; duplicated coordinates do not,
+    # since sits_sample() produces them on purpose
+    .check_that(
+        !("Index" %in% colnames(samples)),
+        msg = .conf("messages", "sits_get_data_data_frame_long")
+    )
     # Check if samples contains all the required columns
     .check_chr_contains(
         x = colnames(samples),

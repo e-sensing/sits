@@ -9,7 +9,8 @@ sits_reduce_imbalance(
   n_samples_over = 200L,
   n_samples_under = 400L,
   method = "smote",
-  multicores = 2L
+  multicores = 2L,
+  seed = NULL
 )
 }
 \arguments{
@@ -24,6 +25,9 @@ for classes with samples more than this number.}
 \item{method}{Method for oversampling (default = "smote")}
 
 \item{multicores}{Number of cores to process the data (default 2).}
+
+\item{seed}{Integer seed for the random numbers. The same
+seed gives the same result.}
 }
 \value{
 A sits tibble with reduced sample imbalance.
@@ -84,6 +88,19 @@ Rolf Simoes, “Quality control and class noise reduction of satellite
 image time series”. ISPRS Journal of Photogrammetry and Remote Sensing,
 vol. 177, pp 75-88, 2021. \doi{10.1016/j.isprsjprs.2021.04.014}.
 }
+\seealso{
+Other training data:
+\code{\link[=sits_confidence_sampling]{sits_confidence_sampling()}},
+\code{\link[=sits_geo_dist]{sits_geo_dist()}},
+\code{\link[=sits_get_data]{sits_get_data()}},
+\code{\link[=sits_patterns]{sits_patterns()}},
+\code{\link[=sits_random_sampling]{sits_random_sampling()}},
+\code{\link[=sits_sample]{sits_sample()}},
+\code{\link[=sits_sampling_design]{sits_sampling_design()}},
+\code{\link[=sits_stratified_sampling]{sits_stratified_sampling()}},
+\code{\link[=sits_uncertainty_sampling]{sits_uncertainty_sampling()}}
+}
 \author{
 Gilberto Camara, \email{gilberto.camara@inpe.br}
 }
+\concept{training data}

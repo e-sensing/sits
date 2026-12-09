@@ -38,14 +38,16 @@ torch::torch_manual_seed(1234)
 3. Merge data cube from multisource analysis (e.g., Sentinel-1 with Sentinel-2).
 3. Extract labelled time series from data cubes to be used as training samples.
 4. Perform samples quality control using self-organised maps.
-5. Train machine learning and deep learning models.
-6. Tune deep learning models for improved accuracy.
-7. Classify data cubes using machine learning and deep learning models, with GPU support if available.
-8. Run spatial-temporal segmentation methods for object-based time series classification.
-9. Post-process classified images with Bayesian smoothing to remove outliers. 
-10. Estimate uncertainty values of classified images.
-11. Evaluate classification accuracy using best practices.
-12. Improve results with active learning and self-supervised learning methods.
+5. Produce self-supervised encoder models for Earth observation data.
+6. Use encoder models to produce Earth observation embeddings.
+7. Train machine learning and deep learning models.
+8. Tune deep learning models for improved accuracy.
+9. Classify data cubes using machine learning and deep learning models, with GPU support if available.
+10. Run spatial-temporal segmentation methods for object-based time series classification.
+11. Post-process classified images with Bayesian smoothing to remove outliers. 
+12. Estimate uncertainty values of classified images.
+13. Evaluate classification accuracy using best practices.
+14. Improve results with active learning and self-supervised learning methods.
 
 ```{r sits, echo=FALSE, out.width="60%", out.height="60%", fig.align="center", fig.cap="Conceptual view of data cubes (source: authors)"}
 knitr::include_graphics("man/figures/sits_general_view.jpg")

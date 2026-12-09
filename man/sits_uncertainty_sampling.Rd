@@ -8,9 +8,12 @@ sits_uncertainty_sampling(
   uncert_cube,
   n = 100L,
   min_uncert = 0.4,
+  max_uncert = Inf,
   sampling_window = 10L,
   multicores = 2L,
-  memsize = 4L
+  memsize = 4L,
+  progress = FALSE,
+  seed = NULL
 )
 }
 \arguments{
@@ -21,6 +24,9 @@ See \code{\link[sits]{sits_uncertainty}}.}
 
 \item{min_uncert}{Minimum uncertainty value to select a sample.}
 
+\item{max_uncert}{Maximum uncertainty value to select a sample.
+Default is Inf (no upper limit).}
+
 \item{sampling_window}{Window size for collecting points (in pixels).
 The minimum window size is 10.}
 
@@ -29,6 +35,11 @@ The minimum window size is 10.}
 
 \item{memsize}{Maximum overall memory (in GB) to run the
 function.}
+
+\item{progress}{Whether to show progress bars (TRUE/FALSE).}
+
+\item{seed}{Integer seed for the random numbers. The same seed
+gives the same result.}
 }
 \value{
 A tibble with longitude and latitude in WGS84 with locations
@@ -86,6 +97,18 @@ if (sits_run_examples()) {
 Robert Monarch, "Human-in-the-Loop Machine Learning: Active learning
 and annotation for human-centered AI". Manning Publications, 2021.
 }
+\seealso{
+Other training data:
+\code{\link[=sits_confidence_sampling]{sits_confidence_sampling()}},
+\code{\link[=sits_geo_dist]{sits_geo_dist()}},
+\code{\link[=sits_get_data]{sits_get_data()}},
+\code{\link[=sits_patterns]{sits_patterns()}},
+\code{\link[=sits_random_sampling]{sits_random_sampling()}},
+\code{\link[=sits_reduce_imbalance]{sits_reduce_imbalance()}},
+\code{\link[=sits_sample]{sits_sample()}},
+\code{\link[=sits_sampling_design]{sits_sampling_design()}},
+\code{\link[=sits_stratified_sampling]{sits_stratified_sampling()}}
+}
 \author{
 Alber Sanchez, \email{alber.ipia@inpe.br}
 
@@ -95,3 +118,4 @@ Felipe Carvalho, \email{felipe.carvalho@inpe.br}
 
 Gilberto Camara, \email{gilberto.camara@inpe.br}
 }
+\concept{training data}

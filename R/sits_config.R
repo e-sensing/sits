@@ -30,8 +30,10 @@
 #'     package = "sits"
 #' )
 #' sits_config(config_user_file = yaml_user_file)
+#' @family utilities
 #' @export
 sits_config <- function(config_user_file = NULL) {
+    .check_set_caller("sits_config")
     # load the error messages file
     .conf_load_messages()
     # load the internal configuration file
@@ -55,6 +57,8 @@ sits_config <- function(config_user_file = NULL) {
 
     # load sources configuration
     .conf_load_sources()
+    # set the gdal env variables
+    .conf_load_gdal_env()
     # set the default color table
     .conf_load_color_table()
     # set the user options
@@ -76,21 +80,27 @@ sits_config <- function(config_user_file = NULL) {
 #' @return No return value, called for side effects.
 #' @examples
 #' sits_config_show()
+#' @family utilities
 #' @export
 sits_config_show <- function() {
+    .check_set_caller("sits_config_show")
     cat("Data sources and user configurable parameters in sits\n\n")
     cat("Data sources available in sits\n")
     cat(toString(.sources()))
     cat("\n\n")
     cat("Use sits_list_collections(<source>) to get info for each source\n\n")
 
-    cat("User configurable parameters for plotting\n")
-    config_plot <- sits_env[["config"]][["plot"]]
-    .conf_list_params(config_plot)
+    if (.conf_exists("plot")) {
+        cat("User configurable parameters for plotting\n")
+        config_plot <- .conf("plot")
+        .conf_list_params(config_plot)
+    }
 
-    cat("User configurable parameters for visualisation\n")
-    config_view <- sits_env[["config"]][["view"]]
-    .conf_list_params(config_view)
+    if (.conf_exists("view")) {
+        cat("User configurable parameters for visualisation\n")
+        config_view <- .conf("view")
+        .conf_list_params(config_view)
+    }
 
     cat("Use sits_config_user_file() to create a user configuration file")
 }
@@ -111,6 +121,7 @@ sits_config_show <- function() {
 #'     # show the names of the colors supported by SITS
 #'     sits_list_collections()
 #' }
+#' @family utilities
 #' @export
 sits_list_collections <- function(source = NULL) {
     .check_set_caller("sits_list_collections")
@@ -140,8 +151,10 @@ sits_list_collections <- function(source = NULL) {
 #' @examples
 #' user_file <- paste0(tempdir(), "/my_config_file.yml")
 #' sits_config_user_file(user_file)
+#' @family utilities
 #' @export
 sits_config_user_file <- function(file_path, overwrite = FALSE) {
+    .check_set_caller("sits_config_user_file")
     # get default user configuration file
     user_conf_def <- system.file("extdata", "config_user_example.yml",
         package = "sits"

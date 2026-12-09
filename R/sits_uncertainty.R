@@ -68,8 +68,10 @@
 #'     # plot the resulting uncertainty cube
 #'     plot(uncert_cube)
 #' }
+#' @family classification
 #' @export
 sits_uncertainty <- function(cube, ...) {
+    .check_set_caller("sits_uncertainty")
     # Dispatch
     UseMethod("sits_uncertainty", cube)
 }
@@ -111,9 +113,8 @@ sits_uncertainty.probs_cube <- function(cube, ...,
         multicores = multicores
     )
     # Prepare parallel processing
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
-
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Define the class of the smoothing
     uncert_fn <- switch(type,
         least   = .uncertainty_fn_least(),
@@ -132,30 +133,53 @@ sits_uncertainty.probs_cube <- function(cube, ...,
     return(uncert_cube)
 }
 #' @rdname sits_uncertainty
+#' @param agg_method Aggregation method for probabilities.
+#'                   One of "mean" (default) or "median".
 #' @export
 sits_uncertainty.probs_vector_cube <- function(cube, ...,
                                                type = "entropy",
+                                               agg_method = "mean",
                                                multicores = 2L,
                                                memsize = 4L,
                                                output_dir,
-                                               version = "v1") {
-    # Check if cube has probability data
+                                               version = "v1",
+                                               progress = TRUE) {
+    # Check parameters
     .check_raster_cube_files(cube)
-    # Check memsize
-    .check_int_parameter(memsize, min = 1L, max = 16384L)
-    # Check multicores
-    .check_int_parameter(multicores, min = 1L, max = 2048L)
-    # check output dir
+    .check_chr_parameter(type, len_min = 1L, len_max = 1L)
+    .check_that(
+        type %in% c("entropy", "margin", "least"),
+        msg = "uncertainty type must be one of 'entropy', 'margin', or 'least'"
+    )
+    .check_chr_parameter(agg_method, len_min = 1L, len_max = 1L)
+    .check_that(
+        agg_method %in% c("mean", "median"),
+        msg = "agg_method must be one of 'mean' or 'median'"
+    )
+    .check_num_parameter(memsize, min = 1L, max = 16384L)
+    .check_num_parameter(multicores, min = 1L, max = 2048L)
     .check_output_dir(output_dir)
     # Check version and progress
     version <- .message_version(version)
-    # Compute uncertainty
-    uncert_cube <- .uncertainty_vector_cube(
-        cube = cube,
-        band = type,
-        output_dir = output_dir,
-        version = version
+    progress <- .message_progress(progress)
+
+    # Process each tile sequentially
+    uncert_cube <- .cube_foreach_tile(cube, function(tile) {
+        .uncertainty_segment_tile(
+            tile = tile,
+            band = type,
+            agg_method = agg_method,
+            output_dir = output_dir,
+            version = version,
+            progress = progress, ...
+        )
+    })
+
+    vector_classes <- c(
+        .conf_vector_s3class("uncertainty_vector_cube"),
+        class(uncert_cube)
     )
+    uncert_cube <- .cube_set_class(uncert_cube, vector_classes)
     return(uncert_cube)
 }
 #' @rdname sits_uncertainty
@@ -205,12 +229,17 @@ sits_uncertainty.default <- function(cube, ...) {
 #'                        See \code{\link[sits]{sits_uncertainty}}.
 #' @param n               Number of suggested points to be sampled per tile.
 #' @param min_uncert      Minimum uncertainty value to select a sample.
+#' @param max_uncert      Maximum uncertainty value to select a sample.
+#'                        Default is Inf (no upper limit).
 #' @param sampling_window Window size for collecting points (in pixels).
 #'                        The minimum window size is 10.
 #' @param multicores      Number of workers for parallel processing
 #'                        (integer, min = 1, max = 2048).
 #' @param memsize         Maximum overall memory (in GB) to run the
 #'                        function.
+#' @param progress        Whether to show progress bars (TRUE/FALSE).
+#' @param seed            Integer seed for the random numbers. The same seed
+#'                        gives the same result.
 #'
 #' @return
 #' A tibble with longitude and latitude in WGS84 with locations
@@ -250,87 +279,185 @@ sits_uncertainty.default <- function(cube, ...) {
 #'     )
 #' }
 #'
+#' @family training data
 #' @export
 sits_uncertainty_sampling <- function(uncert_cube,
                                       n = 100L,
                                       min_uncert = 0.4,
+                                      max_uncert = Inf,
                                       sampling_window = 10L,
                                       multicores = 2L,
-                                      memsize = 4L) {
+                                      memsize = 4L,
+                                      progress = FALSE,
+                                      seed = NULL) {
     .check_set_caller("sits_uncertainty_sampling")
     # Pre-conditions
     .check_is_uncert_cube(uncert_cube)
     .check_int_parameter(n, min = 1L)
     .check_num_parameter(min_uncert, min = 0.0, max = 1.0)
+    .check_num_parameter(max_uncert, min = 0.0)
     .check_int_parameter(sampling_window, min = 1L)
-    .check_int_parameter(multicores, min = 1L)
-    .check_int_parameter(memsize, min = 1L)
+    .check_int_parameter(multicores, min = 1L, max = 2048L)
+    .check_int_parameter(memsize, min = 1L, max = 16384L)
+    progress <- .message_progress(progress)
+
+    # The following functions define optimal parameters for parallel processing
+    # Get block size
+    block <- .raster_file_blocksize(.raster_open_rast(.tile_path(uncert_cube)))
+    # The draw is made per chunk: chunks sized by memsize and multicores
+    # would change the result
+    block <- .jobs_draw_block(block, .tile_size(.tile(uncert_cube)))
+    # Overlapping pixels (no overlap for uncertainty sampling)
+    overlap <- 0L
+    # Check minimum memory needed to process one block
+    job_block_memsize <- .jobs_block_memsize(
+        block_size = .block_size(block = block, overlap = overlap),
+        npaths = 1L,
+        nbytes = 8L,
+        proc_bloat = .conf("processing_bloat_cpu")
+    )
+    # Update multicores parameter
+    multicores <- .jobs_max_multicores(
+        job_block_memsize = job_block_memsize,
+        memsize = memsize,
+        multicores = multicores
+    )
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
+    # Draw from the stream of this call
+    rng_exit <- .rng_enter(seed)
+    on.exit(rng_exit(), add = TRUE)
     # Slide on cube tiles
     samples_tb <- slider::slide_dfr(uncert_cube, function(tile) {
-        # open spatial raster object
-        rast <- .raster_open_rast(.tile_path(tile))
-        # get the values
-        values <- .raster_get_values(rast)
-        # sample the maximum values
-        samples_tile <- C_max_sampling(
-            x = values,
-            nrows = nrow(rast),
-            ncols = ncol(rast),
-            window_size = sampling_window
+        # Create chunks as jobs
+        chunks <- .tile_chunks_create(
+            tile = tile,
+            overlap = overlap,
+            block = block
         )
-        # get the top most values
-        samples_tile <- samples_tile |>
-            # randomly shuffle the rows of the dataset
-            dplyr::sample_frac() |>
-            dplyr::slice_max(
-                .data[["value"]],
-                n = n,
-                with_ties = FALSE
+        # Tile path
+        tile_path <- .tile_path(tile)
+
+        # Process jobs in parallel
+        chunk_results <- .jobs_map_parallel_dfr(chunks, function(chunk) {
+            # Open tile images
+            r_obj <- .raster_open_rast(tile_path)
+
+            # Get values for this chunk only
+            values <- .raster_get_values(
+                rast = r_obj,
+                row = .block(chunk)[["row"]],
+                col = .block(chunk)[["col"]],
+                nrows = .block(chunk)[["nrows"]],
+                ncols = .block(chunk)[["ncols"]]
             )
-        # transform to tibble
-        tb <- rast |>
-            .raster_xy_from_cell(
-                cell = samples_tile[["cell"]]
-            ) |>
-            tibble::as_tibble()
-        # find NA
-        na_rows <- which(is.na(tb))
-        # remove NA
-        if (.has(na_rows)) {
-            tb <- tb[-na_rows, ]
-            samples_tile <- samples_tile[-na_rows, ]
+
+            # Sample the maximum values in this chunk
+            samples_chunk <- C_max_sampling(
+                x = values,
+                nrows = .block(chunk)[["nrows"]],
+                ncols = .block(chunk)[["ncols"]],
+                window_size = sampling_window
+            )
+
+            # Skip empty chunks
+            if (nrow(samples_chunk) == 0) {
+                return(tibble::tibble(
+                    longitude = numeric(0),
+                    latitude = numeric(0),
+                    value = numeric(0)
+                ))
+            }
+
+            # Create a virtual raster object for the chunk
+            chunk_obj <- .chunks_as_raster(
+                chunk = chunk,
+                nlayers = 1L
+            )
+
+            # transform to tibble using chunk coordinates
+            tb <- chunk_obj |>
+                .raster_xy_from_cell(
+                    cell = samples_chunk[["cell"]]
+                ) |>
+                tibble::as_tibble()
+
+            # find NA
+            na_rows <- which(is.na(tb))
+            # remove NA
+            if (.has(na_rows)) {
+                tb <- tb[-na_rows, ]
+                samples_chunk <- samples_chunk[-na_rows, ]
+            }
+
+            # Skip if all NA
+            if (nrow(tb) == 0) {
+                return(tibble::tibble(
+                    longitude = numeric(0),
+                    latitude = numeric(0),
+                    value = numeric(0)
+                ))
+            }
+
+            # Get the values' positions.
+            result_chunk <- tb |>
+                sf::st_as_sf(
+                    coords = c("x", "y"),
+                    crs = .raster_crs(chunk_obj),
+                    dim = "XY",
+                    remove = TRUE
+                ) |>
+                sf::st_transform(crs = "EPSG:4326") |>
+                sf::st_coordinates()
+
+            colnames(result_chunk) <- c("longitude", "latitude")
+            result_chunk <- result_chunk |>
+                dplyr::bind_cols(samples_chunk) |>
+                dplyr::mutate(
+                    value = .data[["value"]] *
+                        .conf("probs_cube_scale_factor")
+                ) |>
+                dplyr::filter(
+                    .data[["value"]] >= min_uncert,
+                    .data[["value"]] <= max_uncert
+                ) |>
+                dplyr::select(dplyr::matches(
+                    c("longitude", "latitude", "value")
+                )) |>
+                tibble::as_tibble()
+
+            result_chunk
+        }, progress = progress)
+
+        # Aggregate: select the top n values from all chunks in this tile
+        if (nrow(chunk_results) > 0) {
+            chunk_results |>
+                # randomly shuffle the rows of the dataset
+                dplyr::slice_sample(
+                    prop = 1
+                ) |>
+                dplyr::slice_max(
+                    .data[["value"]],
+                    n = n,
+                    with_ties = FALSE
+                ) |>
+                dplyr::mutate(
+                    start_date = .tile_start_date(uncert_cube),
+                    end_date = .tile_end_date(uncert_cube),
+                    label = "NoClass"
+                )
+        } else {
+            # Return empty result if no samples found
+            tibble::tibble(
+                longitude = numeric(0),
+                latitude = numeric(0),
+                value = numeric(0),
+                start_date = character(0),
+                end_date = character(0),
+                label = character(0)
+            )
         }
-        # Get the values' positions.
-        result_tile <- tb |>
-            sf::st_as_sf(
-                coords = c("x", "y"),
-                crs = .raster_crs(rast),
-                dim = "XY",
-                remove = TRUE
-            ) |>
-            sf::st_transform(crs = "EPSG:4326") |>
-            sf::st_coordinates()
-
-        colnames(result_tile) <- c("longitude", "latitude")
-        result_tile <- result_tile |>
-            dplyr::bind_cols(samples_tile) |>
-            dplyr::mutate(
-                value = .data[["value"]] *
-                    .conf("probs_cube_scale_factor")
-            ) |>
-            dplyr::filter(
-                .data[["value"]] >= min_uncert
-            ) |>
-            dplyr::select(dplyr::matches(
-                c("longitude", "latitude", "value")
-            )) |>
-            tibble::as_tibble()
-
-        # All the cube's uncertainty images have the same start & end dates.
-        result_tile[["start_date"]] <- .tile_start_date(uncert_cube)
-        result_tile[["end_date"]] <- .tile_end_date(uncert_cube)
-        result_tile[["label"]] <- "NoClass"
-        result_tile
     })
     renamed_cols <- c(uncertainty = "value")
     samples_tb <- dplyr::rename(samples_tb, dplyr::all_of(renamed_cols))

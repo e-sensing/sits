@@ -1,3 +1,22 @@
+#' @title Location columns, absent from patterns
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @noRd
+#' @keywords internal
+.pattern_no_loc <- c("longitude", "latitude")
+
+#' @title Check that samples carry a location
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @noRd
+#' @keywords internal
+#' @description Refuses objects with no location, so that the caller names
+#'   the cause instead of reporting NA.
+#' @param samples Samples tibble
+#' @return Called for side effects
+.check_samples_located <- function(samples) {
+    .check_set_caller(".check_samples_located")
+    .check_that(!inherits(samples, "patterns"))
+}
+
 #' @title Merge fraction bands (mixture models)
 #' @noRd
 #' @param samples Original samples
@@ -110,20 +129,6 @@
         )
     }
     bands
-}
-#' @title Check if samples is base (has base property)
-#' @noRd
-#' @param samples Data.frame with samples
-#' @return TRUE/FALSE
-.samples_is_base <- function(samples) {
-    inherits(samples, "sits_base")
-}
-#' @title Get samples base data (if available)
-#' @noRd
-#' @param samples Data.frame with samples
-#' @return data.frame with base data.
-.samples_base_data <- function(samples) {
-    samples[["base_data"]]
 }
 #' @title Get bands of base data for samples
 #' @noRd
@@ -275,7 +280,7 @@
 #' @return List of Q02 and Q98 for normalization
 .samples_stats <- function(samples) {
     # Get all time series
-    preds <- .samples_ts(samples)
+    preds <- .ts(samples)
     # Select attributes
     preds <- preds[.samples_bands.sits(samples)]
     # Compute stats
@@ -314,140 +319,132 @@
 #' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @param cube          Classified data cube (raster or vector)
-#' @param samples_class Matrix with sampling design to be allocated
-#' @param alloc         Allocation method chosen
-#' @param dots          Other params for the function
-#' @param multicores    Number of cores to work in parallel
-#' @param block         Optimized block to be read into memory (used only in
-#'                      class cubes operations).
-#' @param progress      Show progress bar?
+#' @param samples_per_class Number of samples allocated per class
+#' @param ...           Additional params passed to methods
+#' @param multicores    Number of cores to work in parallel (vector cubes)
+#' @param block         Optimized block to be read into memory (raster cubes)
+#' @param progress      Show progress bar? (vector cubes)
 #' @return Points resulting from stratified sampling
 #' @keywords internal
 #' @noRd
 .samples_alloc_strata <- function(cube,
-                                  samples_class,
-                                  alloc, ...) {
+                                  samples_per_class, ...) {
     UseMethod(".samples_alloc_strata", cube)
 }
 #' @export
 .samples_alloc_strata.class_cube <- function(cube,
-                                             samples_class,
-                                             alloc, ...,
-                                             block,
-                                             progress = progress) {
-    # estimate size
-    size <- samples_class[[alloc]]
-    size <- ceiling(max(size) / nrow(cube))
-    # get labels
-    labels <- samples_class[["label"]]
-    # Create assets as jobs
+                                             samples_per_class, ...,
+                                             block) {
+    # Per-tile sample size (oversample to allow final subsampling)
+    size <- ceiling(max(unname(samples_per_class)) / nrow(cube))
+    # Retrieve label mapping (cover id -> class name)
+    labels <- .cube_labels(cube)
+    # Split cube into individual assets for sequential processing
     cube_assets <- .cube_split_assets(cube)
-    # Process each asset in parallel
+    # Process each tile sequentially, collecting sampled points
     samples <- .jobs_map_sequential_dfr(cube_assets, function(tile) {
-        # Generate seed (same as used in terra)
-        tile_seed <- sample.int(.Machine$integer.max, 1)
-        # Generate tile chunks
+        # Split tile into spatial chunks based on block size
         chunks <- .tile_chunks_create(
-            tile = tile,
-            overlap = 0L,
-            block = block
+            tile = tile, overlap = 0L, block = block
         )
-        # Get tile path
+        chunks[["chunk_id"]] <- seq_len(nrow(chunks))
+        # Chunk i seeds its draw with tile_seed + i: the same seed in every
+        # chunk would repeat the same cell offsets in each one
+        tile_seed <- sample.int(.Machine$integer.max - nrow(chunks), 1L)
         tile_path <- .tile_path(tile)
-        # Process each tile by chunk
-        tile_weights <- .jobs_map_parallel(chunks, function(chunk) {
-            # Get chunk block
+        # Compute stratified weights for each chunk in parallel
+        chunk_weights <- .jobs_map_parallel(chunks, function(chunk) {
             chunk_block <- .block(chunk)
-            # Open tile/chunk raster and crop metadata
             tile_raster <- .raster_open_rast(tile_path)
             chunk_raster <- .raster_crop_metadata(
-                rast = tile_raster,
-                block = chunk_block
+                rast = tile_raster, block = chunk_block
             )
-            # Get crop extent
-            chunk_raster_ext <- .raster_extent_rast(chunk_raster)
-            # Get cells
-            chunk_cells <- .raster_cells(tile_raster, chunk_raster_ext)
-            # Sample raster
+            chunk_ext <- .raster_extent_rast(chunk_raster)
+            chunk_cells <- .raster_cells(tile_raster, chunk_ext)
             chunk_values <- .raster_values_mem(chunk_raster)
-            # Generate sampling weights
-            C_sampling_stratified_generate_weights(
+            result <- C_sampling_stratified_generate_weights(
                 values = chunk_values,
                 size = size,
                 cells = chunk_cells,
-                seed = tile_seed
+                seed = tile_seed + chunk[["chunk_id"]]
             )
+            # Free raster handles and large objects
+            rm(tile_raster, chunk_raster, chunk_values, chunk_cells)
+            result
         }, progress = FALSE)
-        # Merge cell values, cells positions and weights
-        cell_values <- unlist(lapply(tile_weights, function(x) x[[1]]))
-        cell_weights <- unlist(lapply(tile_weights, function(x) x[[2]]))
-        cell_position <- unlist(lapply(tile_weights, function(x) x[[3]]))
-        # Random sampling cells
+        # Gather and flatten values, weights, and cell positions
+        cell_values <- unlist(purrr::map(chunk_weights, 1L))
+        cell_weights <- unlist(purrr::map(chunk_weights, 2L))
+        cell_positions <- unlist(purrr::map(chunk_weights, 3L))
+        rm(chunk_weights)
+        # Select cells using weighted stratified sampling
         cells <- C_sampling_stratified_select_cells(
             vals = cell_values,
             vwght = cell_weights,
-            vcell = cell_position,
+            vcell = cell_positions,
             size = size,
             seed = tile_seed
         )
-        # Bind results
+        rm(cell_values, cell_weights, cell_positions)
         cells <- do.call(cbind, cells)
+        # Guard against empty results
+        if (nrow(cells) == 0) return(NULL)
         colnames(cells) <- c("cell", "cover")
-        # Open tile raster
+        # Convert selected cells to geographic coordinates
         tile_raster <- .raster_open_rast(tile_path)
-        # Get cells coordinates
         cell_xy <- .raster_xy_from_cell(tile_raster, cells[, 1])
-        cell_xy <- .raster_open_vect(cell_xy, crs = .raster_crs(tile_raster))
-        # Return as sf
-        sf::st_as_sf(x = cbind(cell_xy, cells[, 2, drop = FALSE])) |>
-            dplyr::left_join(samples_class, by = c("cover" = "label_id")) |>
+        cell_xy <- .raster_open_vect(
+            cell_xy, crs = .raster_crs(tile_raster)
+        )
+        # Build sf object with class labels
+        result <- sf::st_as_sf(
+            x = cbind(cell_xy, cells[, 2, drop = FALSE])
+        ) |>
+            dplyr::mutate(
+                label = labels[as.character(.data[["cover"]])]
+            ) |>
             dplyr::select("label", "geometry") |>
             sf::st_transform(crs = "EPSG:4326")
+        rm(cells, tile_raster, cell_xy)
+        gc()
+        result
     })
-    # Extract unique labels
-    labels <- unique(labels)
-    # Process labels
-    samples <- .map_dfr(labels, function(lab) {
-        # get metadata for the current label
-        samples_label <- samples_class |>
-            dplyr::filter(.data[["label"]] == lab)
-        # extract alloc strategy
-        samples_label <- unique(samples_label[[alloc]])
-        # filter data
+    # Subsample each requested class to the desired number of points
+    samples <- .map_dfr(names(samples_per_class), function(lab) {
+        n_samples <- samples_per_class[[lab]]
         samples |>
             dplyr::filter(.data[["label"]] == lab) |>
-            dplyr::slice_sample(n = round(samples_label))
+            dplyr::slice_sample(n = round(n_samples))
     })
-    # transform to sf object
     sf::st_as_sf(samples)
 }
 #' @export
 .samples_alloc_strata.class_vector_cube <- function(cube,
-                                                    samples_class,
-                                                    alloc, ...,
+                                                    samples_per_class, ...,
                                                     multicores = 2,
                                                     progress = progress) {
-    # Open segments and transform them to tibble
+    # Read segments and extract class from classification raster
     segments_cube <- slider::slide_dfr(cube, function(tile) {
-        .segments_read_vec(tile)
+        segments <- .segments_read_vec(tile)
+        class_rast <- .raster_open_rast(.tile_path(tile))
+        extracted <- .raster_extract(
+            rast = class_rast,
+            xy = .raster_open_vect(segments),
+            fun = "max"
+        )
+        labels <- .tile_labels(tile)
+        segments[["class"]] <- labels[as.character(extracted[[2]])]
+        segments
     })
     # Retrieve the required number of segments per class
     samples_lst <- segments_cube |>
+        dplyr::filter(.data[["class"]] %in% names(samples_per_class)) |>
         dplyr::group_by(.data[["class"]]) |>
         dplyr::group_map(function(cl, class) {
-            # prepare class name
             class <- class[["class"]]
-            # get metadata for the current label
-            samples_label <- samples_class |>
-                dplyr::filter(.data[["label"]] == class)
-            # extract alloc strategy
-            samples_label <- samples_label[[alloc]]
-            # extract samples
+            samples_label <- samples_per_class[class]
             samples_label <- sf::st_sample(cl, samples_label)
-            # prepare extracted samples
-            sf_samples <- sf::st_sf(label = class, geometry = samples_label)
-            # return!
-            sf_samples
+            sf::st_sf(label = class, geometry = samples_label)
         })
     dplyr::bind_rows(samples_lst)
 }
@@ -464,7 +461,7 @@
 }
 
 #' @title Transform samples coordinates
-#' @name samples_transform
+#' @name .samples_transform
 #' @param samples A sits tibble
 #' @param crs     Origin crs
 #' @param as_crs  Target crs
@@ -473,11 +470,39 @@
 #' @noRd
 .samples_transform <- function(samples, crs, as_crs) {
     geom <- .point_as_sf(
-        .point(samples, crs = crs), as_crs = as_crs
+        .point(samples, crs = crs),
+        as_crs = as_crs
     )
     coords <- sf::st_coordinates(geom)
     # Update coordinates
     samples[["longitude"]] <- coords[, 1]
     samples[["latitude"]] <- coords[, 2]
     samples
+}
+
+.samples_by_design <- function(sampling_design, labels, alloc, overhead){
+    # transform labels to tibble
+    labels <- tibble::rownames_to_column(
+        as.data.frame(labels),
+        var = "label_id"
+    ) |>
+        dplyr::mutate(label_id = as.numeric(.data[["label_id"]]))
+    # transform sampling design data to tibble
+    sampling_design <- tibble::rownames_to_column(
+        as.data.frame(sampling_design),
+        var = "labels"
+    )
+    # merge sampling design with samples metadata to ensure reference to the
+    # correct class / values from the cube
+    samples_per_class <- dplyr::inner_join(
+        x = sampling_design,
+        y = labels,
+        by = "labels"
+    ) |>
+        dplyr::select("labels", "label_id", dplyr::all_of(alloc)) |>
+        dplyr::rename("label" = "labels")
+    # include overhead
+    result <- ceiling(unlist(samples_per_class[[alloc]]) * overhead)
+    names(result) <- samples_per_class[["label"]]
+    result
 }

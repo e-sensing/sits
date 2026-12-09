@@ -14,6 +14,7 @@
   line_width = 0.5,
   palette = "Spectral",
   scale = 1,
+  max_cog_size = 1024L,
   legend_position = "outside"
 )
 }
@@ -36,6 +37,8 @@
 
 \item{scale}{Scale to plot map (0.4 to 1.0)}
 
+\item{max_cog_size}{Maximum COG (Cloud Optimized GeoTIFF) size in pixels}
+
 \item{legend_position}{Where to place the legend (default = "outside")}
 }
 \value{
@@ -53,6 +56,7 @@ To see which color palettes are supported, please run cols4all::c4a_gui().
 To define a \code{roi} use one of:
      \itemize{
        \item{A path to a shapefile with polygons;}
+       \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
        \item{A \code{SpatExtent} object from \code{terra} package;}
        \item{A named \code{vector} (\code{"lon_min"},
@@ -86,6 +90,7 @@ if (sits_run_examples()) {
     # Create a classified vector cube
     class_segs <- sits_label_classification(
         cube = probs_segs,
+        label_method = "mean",
         output_dir = tempdir(),
         multicores = 2,
         memsize = 4

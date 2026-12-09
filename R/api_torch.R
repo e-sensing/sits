@@ -1,76 +1,32 @@
-#' @title Torch seed
-#' @name .torch_seed
-#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
-#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
+#' @title Build optimizer hyperparameters list
+#' @name .torch_optim_params
 #' @keywords internal
 #' @noRd
-#'
-#' @return seed for torch
-#'
-.torch_seed <- function(seed = NULL) {
-    # If seed it is not defined, create a random one
-    if (!.has(seed)) {
-        seed <- sample.int(100000L, 1L)
-    }
-    # return
-    seed
-}
-
-#' @title Organize samples into training and test
-#' @name .torch_train_test_samples
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#' @keywords internal
-#' @noRd
-#'
-#' @return List with training samples and test samples
-#'
-.torch_train_test_samples <- function(samples,
-                                      samples_validation,
-                                      ml_stats,
-                                      labels,
-                                      code_labels,
-                                      timeline,
-                                      bands,
-                                      validation_split) {
-    # Data normalization
-    ml_stats <- .samples_stats(samples)
-    train_samples <- .predictors(samples)
-    train_samples <- .pred_normalize(pred = train_samples, stats = ml_stats)
-    # Post condition: is predictor data valid?
-    .check_predictors(pred = train_samples, samples = samples)
-    # Are there samples for validation?
-    if (!is.null(samples_validation)) {
-        .check_samples_validation(
-            samples_validation = samples_validation, labels = labels,
-            timeline = timeline, bands = bands
-        )
-        # Test samples are extracted from validation data
-        test_samples <- .predictors(samples_validation)
-        test_samples <- .pred_normalize(
-            pred = test_samples, stats = ml_stats
-        )
-    } else {
-        # Split the data into training and validation data sets
-        # Create partitions different splits of the input data
-        test_samples <- .pred_sample(
-            pred = train_samples, frac = validation_split
-        )
-        # Remove the lines used for validation
-        sel <- !train_samples[["sample_id"]] %in%
-            test_samples[["sample_id"]]
-        train_samples <- train_samples[sel, ]
-    }
-    # Shuffle the data
-    train_samples <- train_samples[sample(
-        nrow(train_samples), nrow(train_samples)
-    ), ]
-    test_samples <- test_samples[sample(
-        nrow(test_samples), nrow(test_samples)
-    ), ]
-    list(
-        train_samples = train_samples,
-        test_samples = test_samples
+#' @description Extracts the optimizer formals (minus the `params` argument)
+#' and overrides them with any user-supplied optimizer hyperparameters.
+#' @param optimizer   Torch optimizer function.
+#' @param opt_hparams User-supplied optimizer hyperparameters.
+#' @return Named list of optimizer hyperparameters.
+.torch_optim_params <- function(optimizer, opt_hparams) {
+    optim_params_function <- formals(optimizer)[-1L]
+    .check_opt_hparams(opt_hparams, optim_params_function)
+    optim_params_function <- utils::modifyList(
+        x = optim_params_function,
+        val = opt_hparams
     )
+    optim_params_function
+}
+#' @title Set the torch random seed
+#' @name .torch_set_seed
+#' @keywords internal
+#' @noRd
+#' @description Draws the torch seed from the R generator, which is the
+#' stream of the training (`.rng_enter()`), and sets it as the manual seed.
+#' @return The torch seed, kept in the model environment.
+.torch_set_seed <- function() {
+    torch_seed <- sample.int(100000L, 1L)
+    torch::torch_manual_seed(torch_seed)
+    torch_seed
 }
 #' @title Serialize torch model
 #' @name .torch_serialize_model
@@ -82,11 +38,11 @@
 #' @return serialized model
 .torch_serialize_model <- function(model) {
     # Open raw connection
-    con <- rawConnection(raw(), open = "wr")
+    con <- rawConnection(raw(), open = "wb")
     # Close connection on exit
     on.exit(close(con), add = TRUE)
     # Serialize and save torch model on connection
-    torch::torch_save(model, con)
+    torch::torch_save(model$state_dict(), con)
     # Read serialized model and return
     rawConnectionValue(con)
 }
@@ -98,13 +54,19 @@
 #' @description Unserializes a torch model
 #' @param raw     Serialized Torch model
 #' @return Torch model
-.torch_unserialize_model <- function(raw) {
+.torch_unserialize_model <- function(model, raw) {
+    # If model is already loaded return model
+    if (.has(.try(model$device, .default = NULL))) {
+        return(model)
+    }
     # Open raw connection to read model
     con <- rawConnection(raw)
     # Close connection on exit
     on.exit(close(con), add = TRUE)
     # Unserialize and load torch model from connection and return
-    torch::torch_load(con)
+    state <- torch::torch_load(con)
+    model$load_state_dict(state)
+    model
 }
 #' @title Torch module for Conv1D + Batch Norm + Relu + Dropout
 #' @name .torch_conv1D_batch_norm_relu_dropout
@@ -480,12 +442,35 @@
 #' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @keywords internal
 #' @noRd
-#' @description Find out if CUDA or MPS are available
+#' @description Find out if CUDA or MPS are available.
+#' Forces the CPU pipeline if environment variable
+#' SITS_FORCE_CPU is set to TRUE.
 #'
 #' @return TRUE/FALSE
-#'
 .torch_gpu_classification <- function() {
-    torch::cuda_is_available() || torch::backends_mps_is_available()
+    .torch_gpu_available()
+}
+
+#' @title Verify if GPU processing is available
+#' @name .torch_gpu_available
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @keywords internal
+#' @noRd
+#' @description Find out if CUDA or MPS are available.
+#' Forces CPU processing if environment variable SITS_FORCE_CPU is TRUE.
+#'
+#' @return TRUE/FALSE
+.torch_gpu_available <- function() {
+    if (!.torch_is_functional()) {
+        return(FALSE)
+    }
+    # Blank/unset means "let the hardware decide": only an explicit
+    # 'TRUE' forces the CPU pipeline.
+    force_cpu <- Sys.getenv("SITS_FORCE_CPU", unset = "FALSE")
+    if (force_cpu == "TRUE") {
+        return(FALSE)
+    }
+    .torch_cuda_enabled() || .torch_mps_enabled()
 }
 
 #' @title Verify if CUDA is available
@@ -502,53 +487,160 @@
 .torch_cuda_enabled <- function() {
     torch::cuda_is_available()
 }
+#' @title Verify if MPS is available
+#' @name .torch_mps_enabled
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
+#' @noRd
+#' @description Tells if torch can use the GPU of an Apple machine (MPS).
+#' @return TRUE/FALSE
+.torch_mps_enabled <- function() {
+    torch::backends_mps_is_available()
+}
 #' @title Use GPU or CPU training?
 #' @name .torch_cpu_train
 #' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @keywords internal
 #' @noRd
-#' @description Use CPU or GPU for torch models depending on
-#' availability. Do not use GPU for training in Apple MPS
-#' because of bug in the "luz" package
+#' @description Uses CPU or GPU for torch models depending on
+#' availability; SITS_FORCE_CPU=TRUE trains on the CPU.
 #'
 #' @return TRUE/FALSE
-#'
 .torch_cpu_train <- function() {
-    !(torch::cuda_is_available()) &&
-        !(torch::backends_mps_is_available())
+    !.torch_gpu_available()
 }
-#' @title Transform matrix to torch dataset
-#' @name .torch_as_dataset
+#' @title Can the torch threads change in this process?
+#' @name .torch_threads_settable
 #' @keywords internal
 #' @noRd
-#' @description Transform input data to a torch dataset
-#' @param x     Input matrix
-#'
-#' @return A torch dataset
-#'
-.torch_as_dataset <- torch::dataset(
-    "dataset",
-    initialize = function(x) {
-        self$x <- x
-        self$dim <- dim(x)
-    },
-    .getitem = function(i) {
-        if (length(self$dim) == 3L) {
-            item_data <- self$x[i, , , drop = FALSE]
-        } else {
-            item_data <- self$x[i, , drop = FALSE]
-        }
-
-        list(torch::torch_tensor(
-            array(item_data, dim = c(
-                nrow(item_data), self$dim[2L:length(self$dim)]
-            ))
-        ))
-    },
-    .getbatch = function(i) {
-        self$.getitem(i)
-    },
-    .length = function() {
-        dim(self$x)[[1L]]
+#' @description Without OpenMP (macOS builds) torch uses its own thread
+#'   pool, which keeps the first number of threads and only warns on a
+#'   new one.
+#' @return TRUE/FALSE
+.torch_threads_settable <- function() {
+    torch::backends_openmp_is_available()
+}
+#' @title Set the CPU threads of torch in this process
+#' @name .torch_set_threads
+#' @keywords internal
+#' @noRd
+#' @description Sets the torch threads to \code{threads}, or to the CPUs
+#'   available to the process (\code{.parallel_cores()}) when
+#'   \code{threads} is NULL. Does nothing when torch is not functional
+#'   or when its threads cannot change (\code{.torch_threads_settable()}).
+#' @param threads Number of threads (integer, or NULL).
+#' @return The previous number of threads, to be passed back on exit;
+#'   NULL when nothing was set, so the restore does nothing either.
+.torch_set_threads <- function(threads = NULL) {
+    if (!.torch_is_functional() || !.torch_threads_settable()) {
+        return(invisible(NULL))
     }
-)
+    old_threads <- torch::torch_get_num_threads()
+    torch::torch_set_num_threads(
+        if (is.null(threads)) .parallel_cores() else as.integer(threads)
+    )
+    invisible(old_threads)
+}
+
+#' @title Restore torch model from closure
+#' @name .torch_model_restore
+#' @keywords internal
+#' @noRd
+#' @description Restore a serialized torch model stored in a model closure.
+#' @param ml_model A sits model closure.
+#'
+#' @return A restored torch model, or `NULL` if `torch_model` is not found.
+.torch_model_restore <- function(ml_model) {
+    if (!.ml_is_torch_model(ml_model)) {
+        return(NULL)
+    }
+
+    env <- environment(ml_model)
+    torch_model <- env[["torch_model"]]
+
+    torch_model$model <- .torch_unserialize_model(
+        model = torch_model$model,
+        raw = env[["serialized_model"]]
+    )
+
+    env[["torch_model"]] <- torch_model
+
+    torch_model
+}
+
+#' @title Send model to a given device
+#' @name .torch_model_restore
+#' @keywords internal
+#' @noRd
+#' @description Restore a serialized torch model stored in a model closure.
+#' @param ml_model A sits model closure.
+#'
+#' @return Send model either to cuda or mps devices.
+.torch_model_to_device <- function(ml_model) {
+    if (!.ml_is_torch_model(ml_model)) {
+        return(invisible(NULL))
+    }
+    torch_model <- .ml_model(ml_model)
+    if (torch::cuda_is_available()) {
+        torch_model$model <- torch_model$model$to(device = "cuda")
+    } else if (torch::backends_mps_is_available()) {
+        torch_model$model <- torch_model$model$to(device = "mps")
+    }
+    env <- environment(ml_model)
+    env[["torch_model"]] <- torch_model
+    invisible(NULL)
+}
+
+#' @title Verify if torch package is installed
+#' @name .torch_package_is_installed
+#' @keywords internal
+#' @noRd
+#' @description Verify if \code{torch} package is installed but without
+#'   loading it.
+#'
+#' @return A logical value
+.torch_package_is_installed <- function() {
+    .try(find.package("torch"), .default = "") != ""
+}
+
+#' @title Verify if torch is functional
+#' @name .torch_is_functional
+#' @keywords internal
+#' @noRd
+#' @description Verify if the torch package and its native dependencies are
+#'   installed and loadable without triggering their automatic installation.
+#'
+#' @return A logical value
+.torch_is_functional <- function() {
+    if (!.torch_package_is_installed()) {
+        return(FALSE)
+    }
+    # Prevent torch from automatically installing LibTorch and Lantern
+    torch_install <- Sys.getenv("TORCH_INSTALL", unset = NA_character_)
+    Sys.setenv(TORCH_INSTALL = "0")
+    on.exit(
+        if (is.na(torch_install)) {
+            Sys.unsetenv("TORCH_INSTALL")
+        } else {
+            Sys.setenv(TORCH_INSTALL = torch_install)
+        }
+    )
+    .try(.torch_native_is_installed(), .default = FALSE)
+}
+
+#' @title Verify if torch native dependencies are installed
+#' @name .torch_native_is_installed
+#' @keywords internal
+#' @noRd
+#' @description Call the torch installation check after automatic installation
+#'   has been disabled by the caller.
+#'
+#' @return A logical value
+.torch_native_is_installed <- function() {
+    # the first `torch::` call loads torch, whose .onLoad draws
+    .rng_protect(
+        suppressMessages(
+            suppressWarnings(isTRUE(torch::torch_is_installed()))
+        )
+    )
+}

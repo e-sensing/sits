@@ -87,7 +87,7 @@
     ts
 }
 
-#' @title get time series from data cubes on tile by tile bassis
+#' @title Get time series from data cubes - tile by tile
 #' @name .data_extract
 #' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
@@ -129,10 +129,9 @@
     if (multicores > length(tiles_bands)) {
         multicores <- length(tiles_bands)
     }
-    # Prepare parallelization
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
-
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Get the samples in parallel using tile-band combination
     ts <- .parallel_map(tiles_bands, function(tile_band) {
         tile_name <- tile_band[[1]]
@@ -179,26 +178,43 @@
         }
 
         # Extract time series
-        samples <- .ts_get_raster_data(
-            tile = tile,
-            points = samples,
-            bands = band,
-            impute_fn = impute_fn,
-            xy = as.matrix(samples[, c("X", "Y")]),
-            cld_band = cld_band
+        samples <- .try(
+            .ts_get_raster_data(
+                tile = tile,
+                points = samples,
+                bands = band,
+                impute_fn = impute_fn,
+                xy = as.matrix(samples[, c("X", "Y")]),
+                cld_band = cld_band
+            ),
+            .default = NULL
         )
+        if (is.null(samples)) {
+            warn <- simpleWarning(
+                sprintf(
+                    .conf("messages", ".data_get_ts_raster_data"),
+                    tile_name,
+                    band
+                )
+            )
+            return(warn)
+        }
         samples[["tile"]] <- tile_name
         saveRDS(samples, filename)
         samples
     }, progress = progress)
     # bind rows to get a melted tibble of samples
-    ts <- dplyr::bind_rows(ts)
-    if (!.has_ts(ts)) {
-        warning(.conf("messages", ".data_by_tile"),
-                immediate. = TRUE, call. = FALSE
-        )
-        return(.tibble())
+    is_warn <- vapply(ts, inherits, logical(1), "warning")
+    warns <- unique(ts[is_warn])
+    if (.has(warns)) {
+        for (warn in warns[-1]) {
+            warning(warn, immediate. = TRUE)
+        }
+        stop(conditionMessage(warns[[1L]]), call. = FALSE)
     }
+    ts <- dplyr::bind_rows(ts)
+    # fail here, not later, where the cause is no longer visible
+    .check_samples_retrieved(as.integer(.has_ts(ts)))
     ts <- tidyr::nest(ts, predictors = -"#..id")
     parts <- max(multicores, length(bands) + nrow(cube))
     ts[["part_id"]] <- .partitions(x = seq_len(nrow(ts)), n = parts)
@@ -225,7 +241,8 @@
         tile_id <- tile_band[[1]]
         band <- tile_band[[2]]
         tile <- .select_raster_cube(
-            cube, bands = c(band, cld_band), tiles = tile_id
+            cube,
+            bands = c(band, cld_band), tiles = tile_id
         )
         digest::digest(list(tile, samples), algo = "md5")
     })
@@ -239,6 +256,7 @@
     if (progress) {
         .message_data_check(nrow(samples), nrow(ts))
     }
+    .check_samples_retrieved(nrow(ts))
     if (!inherits(ts, "sits")) {
         class(ts) <- c("sits", class(ts))
     }
@@ -296,8 +314,17 @@
         classes <- labels[class_numbers]
         # insert classes into samples
         samples[["label"]] <- unname(classes)
-        samples <- dplyr::select(samples, dplyr::all_of("longitude"),
-                                 dplyr::all_of("latitude"), dplyr::all_of("label"))
+        # Preserve start_date and end_date if they exist in input samples
+        cols_to_select <- c("longitude", "latitude", "label")
+        if ("start_date" %in% names(samples)) {
+            cols_to_select <- c(cols_to_select, "start_date")
+        }
+        if ("end_date" %in% names(samples)) {
+            cols_to_select <- c(cols_to_select, "end_date")
+        }
+        samples <- dplyr::select(
+            samples, dplyr::all_of(cols_to_select)
+        )
         samples
     })
     data
@@ -350,11 +377,14 @@
         )
         colnames(xy) <- c("X", "Y")
 
-        if (.has(window_size))
-            samples <- .data_get_probs_window(tile, samples, xy,
-                                              band_conf, window_size)
-        else
+        if (.has(window_size)) {
+            samples <- .data_get_probs_window(
+                tile, samples, xy,
+                band_conf, window_size
+            )
+        } else {
             samples <- .data_get_probs_pixel(tile, samples, xy, band_conf)
+        }
 
         samples
     })
@@ -422,9 +452,11 @@
         right_col <- min(center_col + overlap, ncols)
         # build a vector of cells
         cells <- vector()
-        for (row in c(top_row:bottow_row))
-            for (col in c(left_col:right_col))
+        for (row in c(top_row:bottow_row)) {
+            for (col in c(left_col:right_col)) {
                 cells <- c(cells, .raster_cell_from_rowcol(rast, row, col))
+            }
+        }
         values <- .raster_extract(rast, cells)
         offset <- .offset(band_conf)
         if (.has(offset) && offset != 0) {
@@ -594,7 +626,8 @@
     # Is there a polygon id? This occurs when we have segments
     if ("polygon_id" %in% colnames(ts)) {
         ts <- dplyr::group_by(
-            ts, .data[["polygon_id"]], .add = TRUE
+            ts, .data[["polygon_id"]],
+            .add = TRUE
         )
     }
     # Verify NA values in time series
@@ -635,6 +668,7 @@
         tidyr::drop_na()
     # checking samples consistency
     .message_data_check(ts_tbl_size, nrow(cube_ts))
+    .check_samples_retrieved(nrow(cube_ts))
     # add base class (`sits` is added as it is removed in the join above)
     class(cube_ts) <- unique(c("sits_base", "sits", class(cube_ts)))
     cube_ts

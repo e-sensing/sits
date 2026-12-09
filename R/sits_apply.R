@@ -137,16 +137,18 @@
 #'     )
 #' }
 #' @rdname sits_apply
+#' @family data cube transformation
 #' @export
 sits_apply <- function(data, ...) {
     .check_set_caller("sits_apply")
-    .check_na_null_parameter(data)
+    .check_data(data)
     UseMethod("sits_apply", data)
 }
 
 #' @rdname sits_apply
 #' @export
 sits_apply.sits <- function(data, ...) {
+    .check_set_caller("sits_apply_sits")
     .check_samples(data)
     .apply(data, col = "time_series", fn = dplyr::mutate, ...)
 }
@@ -160,6 +162,7 @@ sits_apply.raster_cube <- function(data, ...,
                                    normalized = TRUE,
                                    output_dir,
                                    progress = TRUE) {
+    .check_set_caller("sits_apply_raster_cube")
     # check cube
     .check_is_raster_cube(data)
     .check_cube_is_regular(data)
@@ -222,12 +225,25 @@ sits_apply.raster_cube <- function(data, ...,
         multicores = multicores
     )
 
-    # Prepare parallelization
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
-
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Create features as jobs
     features_cube <- .cube_split_features(data)
+    # Recovery message, once per call and in the main process
+    has_output <- purrr::map_lgl(seq_len(nrow(features_cube)), function(i) {
+        all(.raster_is_valid(
+            .apply_out_file(
+                feature = features_cube[i, ],
+                out_band = out_band,
+                output_dir = output_dir
+            ),
+            output_dir = output_dir
+        ))
+    })
+    if (any(has_output)) {
+        .check_recovery()
+    }
 
     # Process each feature in parallel
     features_band <- .jobs_map_parallel_dfr(features_cube, function(feature) {

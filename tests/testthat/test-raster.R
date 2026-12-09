@@ -1,3 +1,82 @@
+test_that("Embeddings plus classification with rfor", {
+
+    data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
+    sinop <- sits_cube(
+        source = "BDC",
+        collection = "MOD13Q1-6.1",
+        data_dir = data_dir,
+        progress = FALSE,
+        verbose = FALSE
+    )
+    samples_sf <- sits_random_sampling(
+        cube = sinop,
+        n_samples = 1000
+    )
+    samples_sinop <- sits_get_data(
+        cube = sinop,
+        samples = samples_sf
+    )
+    mae_model <- sits_pre_train(
+        samples = samples_sinop,
+        rl_method = sits_ssl_mae(
+            encoder_model = sits_lighttae(),
+            embedding_dim = 12,
+            mask_ratio = 0.5,
+            epochs = 10,
+            verbose = TRUE
+        )
+    )
+    expect_equal(.ml_bands(mae_model), "NDVI")
+    torch_model <- .ml_model(mae_model)
+    expect_equal(class(torch_model), "luz_module_fitted")
+    output_dir <- paste0(tempdir(), "/mae_rfor")
+    if (!dir.exists(output_dir)) {
+        dir.create(output_dir)
+    }
+    sinop_emb <- sits_encode(
+        data = sinop,
+        encoder = mae_model,
+        memsize = 4,
+        multicores = 2,
+        output_dir = output_dir
+    )
+    expect_equal(length(sits_bands(sinop_emb)), 12)
+    expect_equal(sits_timeline(sinop_emb), as.Date("2013-09-14"))
+    # one cube row per tile, all embedding bands in its file_info
+    expect_equal(nrow(sinop_emb), nrow(sinop))
+    expect_equal(nrow(sinop_emb$file_info[[1]]), 12)
+    samples_emb <- sits_encode(
+        data = samples_modis_ndvi,
+        encoder = mae_model
+    )
+    expect_equal(length(sits_bands(samples_emb)), 12)
+    expect_equal(sits_timeline(samples_emb), as.Date("2013-09-14"))
+    rfor_model <- sits_train(
+        samples_emb,
+        sits_rfor(num_trees = 30)
+    )
+    sinop_probs_emb <- sits_classify(
+        data = sinop_emb,
+        ml_model = rfor_model,
+        output_dir = output_dir,
+        memsize = 4,
+        multicores = 2,
+        progress = FALSE
+    )
+    rast <- .raster_open_rast(sinop_probs_emb$file_info[[1]]$path[[1]])
+
+    expect_true(.raster_nrows(rast) == .tile_nrows(sinop_probs_emb))
+
+    max_lyr1 <- max(.raster_get_values(rast)[, 1])
+    expect_true(max_lyr1 <= 10000)
+
+    max_lyr3 <- max(.raster_get_values(rast)[, 3])
+    expect_true(max_lyr3 <= 10000)
+
+    expect_true(all(file.remove(unlist(sinop_emb$file_info[[1]]$path))))
+    expect_true(all(file.remove(unlist(sinop_probs_emb$file_info[[1]]$path))))
+})
+
 test_that("Classification with rfor (single core)", {
     rfor_model <- sits_train(
         samples_modis_ndvi,
@@ -110,7 +189,10 @@ test_that("Classification with SVM", {
     expect_true(all(file.remove(unlist(sinop_probs$file_info[[1]]$path))))
 })
 test_that("Classification with XGBoost", {
-    xgb_model <- sits_train(samples_modis_ndvi, sits_xgboost())
+    xgb_model <- sits_train(
+        samples_modis_ndvi,
+        sits_xgboost(nrounds = 10, verbose = FALSE)
+    )
 
     data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
     sinop <- sits_cube(
@@ -124,14 +206,22 @@ test_that("Classification with XGBoost", {
         dir.create(output_dir)
     }
 
-    sinop_probs <- sits_classify(
-        data = sinop,
-        ml_model = xgb_model,
-        output_dir = output_dir,
-        memsize = 4,
-        multicores = 2,
-        progress = FALSE
+    classification_workers <- NULL
+    sinop_probs <- testthat::with_mocked_bindings(
+        sits_classify(
+            data = sinop,
+            ml_model = xgb_model,
+            output_dir = output_dir,
+            memsize = 4,
+            multicores = 2,
+            progress = FALSE
+        ),
+        .parallel_start = function(workers, ...) {
+            classification_workers <<- workers
+            FALSE
+        }
     )
+    expect_equal(classification_workers, 1L)
     expect_true(all(file.exists(unlist(sinop_probs$file_info[[1]]$path))))
     rast <- .raster_open_rast(sinop_probs$file_info[[1]]$path[[1]])
     expect_true(.raster_nrows(rast) == .tile_nrows(sinop_probs))
@@ -144,10 +234,8 @@ test_that("Classification with XGBoost", {
 
     expect_true(all(file.remove(unlist(sinop_probs$file_info[[1]]$path))))
 })
-test_that("Classification with SVM and Whittaker filter", {
-    samples_filt <- sits_filter(samples_modis_ndvi, filter = sits_whittaker())
-
-    svm_model <- sits_train(samples_filt, sits_svm())
+test_that("Classification with SVM", {
+    svm_model <- sits_train(samples_modis_ndvi, sits_svm())
 
     data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
     sinop <- sits_cube(
@@ -164,7 +252,6 @@ test_that("Classification with SVM and Whittaker filter", {
     sinop_probs <- sits_classify(
         data = sinop,
         ml_model = svm_model,
-        filter_fn = sits_whittaker(),
         output_dir = output_dir,
         memsize = 4,
         multicores = 2,
@@ -181,51 +268,7 @@ test_that("Classification with SVM and Whittaker filter", {
     expect_true(max_lyr3 <= 10000)
     expect_true(all(file.remove(unlist(sinop_probs$file_info[[1]]$path))))
 })
-test_that("Classification with RFOR and Savitzky-Golay filter", {
-    samples_filt <- sits_apply(samples_modis_ndvi, NDVI = sits_sgolay(NDVI))
 
-    rfor_model <- sits_train(samples_filt, sits_rfor())
-
-    data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
-    sinop <- sits_cube(
-        source = "BDC",
-        collection = "MOD13Q1-6.1",
-        data_dir = data_dir,
-        progress = FALSE
-    )
-    output_dir <- paste0(tempdir(), "/rfor_sg")
-    if (!dir.exists(output_dir)) {
-        dir.create(output_dir)
-    }
-    start_date <- sits_timeline(sinop)[1]
-    end_date <- sits_timeline(sinop)[length(sits_timeline(sinop))]
-    sinop_2014_probs <- sits_classify(
-        data = sinop,
-        ml_model = rfor_model,
-        filter_fn = sits_sgolay(),
-        start_date = start_date,
-        end_date = end_date,
-        output_dir = output_dir,
-        memsize = 4,
-        multicores = 2,
-        progress = FALSE,
-        verbose = FALSE
-    )
-
-    expect_true(all(file.exists(unlist(sinop_2014_probs$file_info[[1]]$path))))
-
-    rast <- .raster_open_rast(sinop_2014_probs$file_info[[1]]$path[[1]])
-
-    expect_true(.raster_nrows(rast) == .tile_nrows(sinop_2014_probs))
-
-    max_lyr2 <- max(.raster_get_values(rast)[, 2])
-    expect_true(max_lyr2 <= 10000)
-
-    max_lyr3 <- max(.raster_get_values(rast)[, 3])
-    expect_true(max_lyr3 <= 10000)
-
-    expect_true(all(file.remove(unlist(sinop_2014_probs$file_info[[1]]$path))))
-})
 test_that("Classification with MLP", {
     torch_model <- sits_train(samples_modis_ndvi, sits_mlp(epochs = 20))
 
@@ -456,13 +499,13 @@ test_that("Classification with post-processing", {
         dir.create(output_dir)
     }
 
-    sinop2c <- sits:::.cube_find_class(sinop)
+    sinop2c <- .cube_find_class(sinop)
     expect_true("raster_cube" %in% class(sinop2c))
     expect_true("eo_cube" %in% class(sinop2c))
 
     sinop2 <- sinop
     class(sinop2) <- "data.frame"
-    new_cube <- sits:::.cube_find_class(sinop2)
+    new_cube <- .cube_find_class(sinop2)
     expect_true("raster_cube" %in% class(new_cube))
     expect_true("eo_cube" %in% class(new_cube))
 
@@ -996,11 +1039,4 @@ test_that("Raster terra interface", {
     expect_equal(bbox[["ymin"]], 9038900)
     expect_equal(bbox[["xmax"]], 536780)
     expect_equal(bbox[["ymax"]], 9040900)
-
-    prodes_dir <- system.file("extdata/raster/prodes", package = "sits")
-    prodes_file <- list.files(prodes_dir)
-    r_clone <- .raster_clone(paste0(prodes_dir, "/", prodes_file), nlayers = 1)
-    r_prodes <- .raster_open_rast(paste0(prodes_dir, "/", prodes_file))
-    expect_equal(nrow(r_clone), nrow(r_prodes))
-    expect_equal(ncol(r_clone), ncol(r_prodes))
 })

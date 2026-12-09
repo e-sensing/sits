@@ -27,7 +27,7 @@ sits_cube_copy(
       in WGS84;}
 \item{A named \code{vector} (\code{"xmin"}, \code{"xmax"},
       \code{"ymin"}, \code{"ymax"}) with XY coordinates
-      in WGS84.}
+      in the projection of the input cube.}
  }}
 
 \item{res}{An integer value corresponds to the output
@@ -78,6 +78,7 @@ The \code{roi} parameter is used to crop cube images. To define a \code{roi}
 use one of:
 \itemize{
      \item{A path to a shapefile with polygons;}
+     \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
      \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
      \item{A \code{SpatExtent} object from \code{terra} package;}
      \item{A named \code{vector} (\code{"lon_min"},
@@ -101,7 +102,7 @@ if (sits_run_examples()) {
     bdc_cube <- sits_cube(
         source = "BDC",
         collection = "CBERS-WFI-16D",
-        tiles = c("007004", "007005"),
+        tiles = "007005",
         bands = c("B15", "CLOUD"),
         start_date = "2018-01-01",
         end_date = "2018-01-12"
@@ -112,8 +113,8 @@ if (sits_run_examples()) {
         output_dir = tempdir(),
         roi = c(
             lon_min = -46.5,
-            lat_min = -45.5,
-            lon_max = -15.5,
+            lat_min = -15.5,
+            lon_max = -45.5,
             lat_max = -14.6
         ),
         multicores = 2L,
@@ -122,8 +123,20 @@ if (sits_run_examples()) {
 }
 
 }
+\seealso{
+Other data cube management:
+\code{\link[=sits_add_base_cube]{sits_add_base_cube()}},
+\code{\link[=sits_cube]{sits_cube()}},
+\code{\link[=sits_cube_replace_path]{sits_cube_replace_path()}},
+\code{\link[=sits_merge]{sits_merge()}},
+\code{\link[=sits_mosaic]{sits_mosaic()}},
+\code{\link[=sits_regularize]{sits_regularize()}},
+\code{\link[=sits_roi_to_tiles]{sits_roi_to_tiles()}},
+\code{\link[=sits_tiles_to_roi]{sits_tiles_to_roi()}}
+}
 \author{
 Felipe Carlos, \email{efelipecarlos@gmail.com}
 
 Felipe Carvalho, \email{felipe.carvalho@inpe.br}
 }
+\concept{data cube management}

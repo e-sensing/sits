@@ -92,10 +92,11 @@
 #' }
 #'
 #' @rdname sits_reduce
+#' @family data cube transformation
 #' @export
 sits_reduce <- function(data, ...) {
     .check_set_caller("sits_reduce")
-    .check_na_null_parameter(data)
+    .check_data(data)
     UseMethod("sits_reduce", data)
 }
 
@@ -181,10 +182,9 @@ sits_reduce.raster_cube <- function(data, ...,
         image_size = .tile_size(.tile(data)), memsize = memsize,
         multicores = multicores
     )
-    # Prepare parallelization
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
-
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Reducing
     # Process each tile sequentially
     .cube_foreach_tile(data, function(tile) {

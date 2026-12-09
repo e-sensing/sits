@@ -223,10 +223,9 @@
                 )
             )
     }
-    # prepare parallel requests
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
-
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # do parallel requests
     tiles <- .parallel_map(seq_len(nrow(data)), function(i) {
         # get tile name
@@ -379,7 +378,10 @@
         val <- .parallel_map(seq_len(nrow(data)), function(i) {
             tryCatch(
                 {
-                    lapply(data[["assets"]][[i]][["path"]], .raster_open_rast)
+                    lapply(
+                        data[["assets"]][[i]][["path"]],
+                        .raster_open_rast
+                    )
                     TRUE
                 },
                 error = function(e) FALSE
@@ -427,8 +429,7 @@
                 ymin       = bbox[["ymin"]],
                 ymax       = bbox[["ymax"]],
                 crs        = tile[["crs"]],
-                file_info  = file_info,
-                labels     = labels
+                file_info  = file_info
             )
             # post-processing - fix labels from class cube
             tile <- .source_collection_class_labels(

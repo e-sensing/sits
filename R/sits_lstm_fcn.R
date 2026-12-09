@@ -28,6 +28,7 @@
 #' @param lstm_dropout       Dropout rate of the lstm layer.
 #' @param cnn_layers         Number of 1D convolutional filters per layer
 #' @param cnn_kernels        Size of the 1D convolutional kernels.
+#' @param cnn_dropout_rates  Dropout rates for the 1D convolutional filters.
 #' @param epochs             Number of iterations to train the model.
 #' @param batch_size         Number of samples per gradient update.
 #' @param validation_split   Fraction of training data to be used for
@@ -44,19 +45,56 @@
 #'                           training stops.
 #' @param min_delta	         Minimum improvement in loss function
 #'                           to reset the patience counter.
-#' @param seed               Seed for random values.
+#' @param seed               Integer seed for the random numbers. The same seed
+#'                           gives the same result.
 #' @param verbose            Verbosity mode (TRUE/FALSE). Default is FALSE.
 #'
 #' @return A fitted model to be used for classification.
 #'
-#'
+#' @examples
+#' if (sits_run_examples()) {
+#'     # create an LSTM model
+#'     torch_model <- sits_train(
+#'         samples_modis_ndvi,
+#'         sits_lstm_fcn(epochs = 20, verbose = TRUE)
+#'     )
+#'     # plot the model
+#'     plot(torch_model)
+#'     # create a data cube from local files
+#'     data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
+#'     cube <- sits_cube(
+#'         source = "BDC",
+#'         collection = "MOD13Q1-6.1",
+#'         data_dir = data_dir
+#'     )
+#'     # classify a data cube
+#'     probs_cube <- sits_classify(
+#'         data = cube, ml_model = torch_model, output_dir = tempdir()
+#'     )
+#'     # plot the probability cube
+#'     plot(probs_cube)
+#'     # smooth the probability cube using Bayesian statistics
+#'     bayes_cube <- sits_smooth(probs_cube, output_dir = tempdir())
+#'     # plot the smoothed cube
+#'     plot(bayes_cube)
+#'     # label the probability cube
+#'     label_cube <- sits_label_classification(
+#'         bayes_cube,
+#'         output_dir = tempdir()
+#'     )
+#'     # plot the labelled cube
+#'     plot(label_cube)
+#' }
+#' @family machine learning
+#' @export
 sits_lstm_fcn <- function(samples = NULL,
                           samples_validation = NULL,
-                          cnn_layers = c(128, 256, 128),
-                          cnn_kernels = c(8, 5, 3),
+                          cnn_layers = c(64, 64, 64),
+                          cnn_kernels = c(3, 3, 3),
+                          cnn_dropout_rates = c(0.3, 0.3, 0.3),
                           lstm_width = 8,
                           lstm_dropout = 0.8,
-                          epochs = 50,
+                          epochs = 150,
                           batch_size = 64,
                           validation_split = 0.2,
                           optimizer = torch::optim_adamw,
@@ -76,10 +114,13 @@ sits_lstm_fcn <- function(samples = NULL,
     # Verifies if 'torch' and 'luz' packages is installed
     .check_require_packages(c("torch", "luz"))
     # Function that trains a torch model based on samples
-    train_fun <- function(samples) {
+    train_fun <- function(samples, embedding_dim = NULL) {
         # does not support working with DEM or other base data
-        if (inherits(samples, "sits_base"))
+        if (inherits(samples, "sits_base")) {
             stop(.conf("messages", "sits_train_base_data"), call. = FALSE)
+        }
+        # Verifies if torch package is installed
+        .check_require_packages("torch")
         # Avoid add a global variable for 'self'
         self <- NULL
         # Verifies if 'torch' and 'luz' packages is installed
@@ -88,33 +129,18 @@ sits_lstm_fcn <- function(samples = NULL,
         .check_samples_train(samples)
         .check_int_parameter(cnn_layers, len_max = 2^31 - 1)
         .check_int_parameter(cnn_kernels,
-                             len_min = length(cnn_layers),
-                             len_max = length(cnn_layers)
+            len_min = length(cnn_layers),
+            len_max = length(cnn_layers)
+        )
+        .check_num_parameter(cnn_dropout_rates,
+            min = 0, max = 1,
+            len_min = length(cnn_layers),
+            len_max = length(cnn_layers)
         )
         .check_int_parameter(lstm_width, len_max = 2^31 - 1)
         .check_num_parameter(lstm_dropout, min = 0, max = 1)
         .check_int_parameter(epochs)
         .check_int_parameter(batch_size)
-        # Check validation_split parameter if samples_validation is not passed
-        if (is.null(samples_validation)) {
-            .check_num_parameter(validation_split, exclusive_min = 0, max = 0.5)
-        }
-        # Check opt_hparams
-        # Get parameters list and remove the 'param' parameter
-        optim_params_function <- formals(optimizer)[-1]
-        if (!is.null(opt_hparams)) {
-            .check_lst_parameter(opt_hparams,
-                                 msg = .conf("messages", ".check_opt_hparams")
-            )
-            .check_chr_within(
-                x = names(opt_hparams),
-                within = names(optim_params_function),
-                msg = .conf("messages", ".check_opt_hparams")
-            )
-            optim_params_function <- utils::modifyList(
-                x = optim_params_function, val = opt_hparams
-            )
-        }
         # Other pre-conditions:
         .check_int_parameter(lr_decay_epochs)
         .check_num_parameter(lr_decay_rate, exclusive_min = 0, max = 1)
@@ -122,6 +148,17 @@ sits_lstm_fcn <- function(samples = NULL,
         .check_num_parameter(min_delta, min = 0)
         .check_lgl_parameter(verbose)
         .check_int_parameter(seed, allow_null = TRUE)
+        # Draw from the stream of this training
+        rng_exit <- .rng_enter(seed)
+        on.exit(rng_exit(), add = TRUE)
+        # Check validation_split parameter if samples_validation is not passed
+        if (is.null(samples_validation)) {
+            .check_num_parameter(validation_split, exclusive_min = 0, max = 0.5)
+        }
+        # Check opt_hparams
+        # Get parameters list
+        optim_params_function <-  .torch_optim_params(optimizer, opt_hparams)
+
 
         # Samples labels
         labels <- .samples_labels(samples)
@@ -139,7 +176,8 @@ sits_lstm_fcn <- function(samples = NULL,
         # Data normalization
         ml_stats <- .samples_stats(samples)
         train_samples <- .predictors(samples)
-        train_samples <- .pred_normalize(pred = train_samples, stats = ml_stats)
+        feats <- .pred_features_normalize(train_samples, stats = ml_stats)
+        .pred_features(train_samples) <- feats
         # Post condition: is predictor data valid?
         .check_predictors(pred = train_samples, samples = samples)
         # Are there validation samples?
@@ -150,9 +188,8 @@ sits_lstm_fcn <- function(samples = NULL,
             )
             # Test samples are extracted from validation data
             test_samples <- .predictors(samples_validation)
-            test_samples <- .pred_normalize(
-                pred = test_samples, stats = ml_stats
-            )
+            feats <- .pred_features_normalize(test_samples, stats = ml_stats)
+            .pred_features(test_samples) <- feats
         } else {
             # Split the data into training and validation data sets
             # Create partitions different splits of the input data
@@ -185,11 +222,8 @@ sits_lstm_fcn <- function(samples = NULL,
             dim = c(n_samples_test, n_times, n_bands)
         )
         test_y <- unname(code_labels[.pred_references(test_samples)])
-        # Create a torch seed (we define a new variable to allow users
-        # to access this seed number from the model environment)
-        torch_seed <- .torch_seed(seed)
-        # Set torch seed
-        torch::torch_manual_seed(torch_seed)
+        # Set torch seed (kept in the model environment for reproducibility)
+        torch_seed <- .torch_set_seed()
         # The LSTM/FCN for time series:
         lstm_fcn_model <- torch::nn_module(
             classname = "model_lstm_fcn",
@@ -198,6 +232,7 @@ sits_lstm_fcn <- function(samples = NULL,
                                   n_labels,
                                   kernel_sizes,
                                   hidden_dims,
+                                  dropout_rates,
                                   lstm_width,
                                   lstm_dropout) {
                 # Upper branch: LSTM with dimension shift
@@ -211,57 +246,85 @@ sits_lstm_fcn <- function(samples = NULL,
                 # lstm dropout
                 self$dropout <- torch::nn_dropout(p = lstm_dropout)
                 # Lower branch: Fully Convolutional Layers and avg pooling
-                self$conv_bn_relu1 <- .torch_conv1D_batch_norm_relu(
+                self$conv_bn_relu1 <- .torch_conv1D_batch_norm_relu_dropout(
                     input_dim = n_bands,
                     output_dim = hidden_dims[[1]],
                     kernel_size = kernel_sizes[[1]],
-                    padding = as.integer(kernel_sizes[[1]] %/% 2)
+                    padding = as.integer(kernel_sizes[[1]] %/% 2),
+                    dropout_rate = dropout_rates[[1]]
                 )
-                self$conv_bn_relu2 <- .torch_conv1D_batch_norm_relu(
+                self$conv_bn_relu2 <- .torch_conv1D_batch_norm_relu_dropout(
                     input_dim = hidden_dims[[1]],
                     output_dim = hidden_dims[[2]],
                     kernel_size = kernel_sizes[[2]],
-                    padding = as.integer(kernel_sizes[[2]] %/% 2)
+                    padding = as.integer(kernel_sizes[[2]] %/% 2),
+                    dropout_rate = dropout_rates[[2]]
                 )
-                self$conv_bn_relu3 <- .torch_conv1D_batch_norm_relu(
+                self$conv_bn_relu3 <- .torch_conv1D_batch_norm_relu_dropout(
                     input_dim = hidden_dims[[2]],
-                    output_dim = n_bands,
+                    output_dim = hidden_dims[[3]],
                     kernel_size = kernel_sizes[[3]],
-                    padding = as.integer(kernel_sizes[[3]] %/% 2)
+                    padding = as.integer(kernel_sizes[[3]] %/% 2),
+                    dropout_rate = dropout_rates[[3]]
                 )
-                # Global average pooling
-                self$pooling <- torch::nn_adaptive_avg_pool1d(output_size = lstm_width)
-                # Flattening 3D tensor to run the dense layer
+                # Global average pooling (collapses the time axis to one
+                # value per channel, as in the reference FCN branch)
+                self$pooling <- torch::nn_adaptive_avg_pool1d(output_size = 1)
+                # Flatten the pooled (batch, channels, 1) tensor to 2D
                 self$flatten <- torch::nn_flatten()
-                # Final module: dense layer outputting the number of labels
-                self$dense <- torch::nn_linear(
-                    in_features = n_bands * lstm_width * 2,
-                    out_features = n_labels
-                )
+                # Final module: dense layer over the concatenated branches
+                if (!.has(embedding_dim)) {
+                    self$dense <- torch::nn_linear(
+                        in_features = lstm_width + hidden_dims[[3]],
+                        out_features = n_labels
+                    )
+                } else {
+                    self$dense <- torch::nn_linear(
+                        in_features = lstm_width + hidden_dims[[3]],
+                        out_features = embedding_dim
+                    )
+                }
             },
             forward = function(x) {
-                # dimension shift and LSTM forward pass
-                x_lstm <- x$permute(c(1, 3, 2)) |>
-                    self$lstm()
-                # FCN forward pass
-                x_fcn <- x$permute(c(1, 3, 2)) |>
+                # Dimension shuffle: the LSTM sees each band as a sequence
+                # step whose features are the whole time series. This
+                # generalizes the univariate dimension shuffle of Karim et
+                # al. (2018) to the multi-band case.
+                x_perm <- x$permute(c(1, 3, 2))
+                # LSTM branch: keep only the last hidden state, then dropout
+                lstm_out <- self$lstm(x_perm)
+                x_lstm <- lstm_out[[2]][[1]]$squeeze(1) |>
+                    self$dropout()
+                # FCN branch with global average pooling
+                x_fcn <- x_perm |>
                     self$conv_bn_relu1() |>
                     self$conv_bn_relu2() |>
                     self$conv_bn_relu3() |>
-                    self$pooling()
-                # Concatenate upper and lower branches
-                x_combined <- torch::torch_cat(list(x_lstm[[1]], x_fcn), dim = 2)
-                x_flat <- self$flatten(x_combined)
-                x_out <- x_flat |>
-                    self$dense()
+                    self$pooling() |>
+                    self$flatten()
+                # Concatenate LSTM and FCN branches, then classify
+                x_combined <- torch::torch_cat(list(x_lstm, x_fcn), dim = 2)
+                x_out <- self$dense(x_combined)
             }
         )
-        # train with CPU or GPU?
-        if (torch::cuda_is_available())
-            cpu_train <- FALSE
-        else
-            cpu_train <- TRUE
-        # Train the model using luz
+        # return encoder model
+        if (.has(embedding_dim)) {
+            return(lstm_fcn_model(
+                n_bands = n_bands,
+                n_times = n_times,
+                n_labels = length(labels),
+                kernel_sizes = cnn_kernels,
+                hidden_dims = cnn_layers,
+                dropout_rates = cnn_dropout_rates,
+                lstm_width = lstm_width,
+                lstm_dropout = lstm_dropout
+            ))
+        }
+        # Train with CPU or GPU? LSTM-FCN is incompatible with Apple MPS, so
+        # only CUDA is used for GPU training (MPS falls back to CPU).
+        # cpu_train <- !(.torch_cuda_enabled())
+        cpu_train <- .torch_cpu_train()
+        # Train the model using luz (LSTM-FCN uses only early stopping)
         torch_model <-
             luz::setup(
                 module = lstm_fcn_model,
@@ -278,6 +341,7 @@ sits_lstm_fcn <- function(samples = NULL,
                 n_labels = length(labels),
                 kernel_sizes = cnn_kernels,
                 hidden_dims = cnn_layers,
+                dropout_rates = cnn_dropout_rates,
                 lstm_width = lstm_width,
                 lstm_dropout = lstm_dropout
             ) |>
@@ -295,65 +359,65 @@ sits_lstm_fcn <- function(samples = NULL,
                 dataloader_options = list(batch_size = batch_size),
                 verbose = verbose
             )
+        # remove data used for training
+        force(rm(
+            train_samples, test_samples,
+            train_y, train_x, test_y, test_x
+        ))
+        gc()
         # Serialize model
-        serialized_model <- .torch_serialize_model(torch_model[["model"]])
+        serialized_model <- .torch_serialize_model(torch_model$model)
 
         # Function that predicts labels of input values
+        # NOTE: LSTM-FCN cannot run on Apple MPS, so prediction is forced onto
+        # CPU there (see the CPU branch below).
         predict_fun <- function(values) {
             # Verifies if torch package is installed
             .check_require_packages("torch")
-            # Set torch threads to 1
-            suppressWarnings(torch::torch_set_num_threads(1L))
+
             # Unserialize model
-            torch_model[["model"]] <- .torch_unserialize_model(serialized_model)
-            # Transform input into a 3D tensor
-            # Reshape the 2D matrix into a 3D array
-            n_samples <- nrow(values)
-            n_times <- .samples_ntimes(samples)
-            n_bands <- length(bands)
-            # Performs data normalization
-            values <- .pred_normalize(pred = values, stats = ml_stats)
-            values <- array(
-                data = as.matrix(values), dim = c(n_samples, n_times, n_bands)
+            torch_model$model <- .torch_unserialize_model(
+                model = torch_model$model,
+                raw = serialized_model
             )
-            # CPU or GPU classification?
-            # The MPS device does not yet support non-divisible input sizes.
-            # Consequently, LSTM FCN is currently incompatible with MPS and is
-            # therefore disabled.
-            if (
-                .torch_gpu_classification() &&
-                !torch::backends_mps_is_available()
-            ) {
-                # Get batch size
-                batch_size <- sits_env[["batch_size"]]
-                # transform the input array to a dataset
-                values <- .torch_as_dataset(values)
-                # Transform data set to dataloader to use the batch size
-                values <- torch::dataloader(values, batch_size = batch_size)
-                # GPU classification
-                values <- .try(
-                    stats::predict(object = torch_model, values),
-                    .msg_error = .conf("messages", ".check_gpu_memory_size")
+            # Use dataloader?
+            if (.torch_use_dataloader(values)) {
+                # Predict!
+                values <- .torch_predict_chunks(
+                    torch_model = torch_model,
+                    dataset = values[["dataset"]],
+                    callback = values[["callback"]]
                 )
+                # Prepare results
+                values <- unlist(values)
             } else {
-                #  CPU classification (forced using luz)
+                # Transform input into a 3D tensor
+                n_samples <- nrow(values)
+                n_times <- .samples_ntimes(samples)
+                n_bands <- length(bands)
+                # Performs data normalization
+                values <- .pred_features_normalize(values, stats = ml_stats)
+                # Represent matrix values as array
+                C_as_array_inplace(values, c(n_samples, n_times, n_bands))
+                # CPU classification
                 values <- stats::predict(
                     object = torch_model,
                     newdata = values,
                     accelerator = luz::accelerator(cpu = TRUE)
                 )
+                # Convert from tensor to array
+                values <- torch::as_array(values)
+                # Update the columns names to labels
+                colnames(values) <- labels
             }
-            # Convert from tensor to array
-            values <- torch::as_array(values)
-            # Update the columns names to labels
-            colnames(values) <- labels
+            # Return!
             values
         }
         # Set model class
         predict_fun <- .set_class(
             predict_fun, "torch_model", "sits_model", class(predict_fun)
         )
-        predict_fun
+        .ml_model_compact(predict_fun)
     }
     # If samples is informed, train a model and return a predict function
     # Otherwise give back a train function to train model further

@@ -24,6 +24,7 @@
 #'     )
 #'     sf_object <- sits_as_sf(cube)
 #' }
+#' @family data conversion
 #' @export
 sits_as_sf <- function(data, ...) {
     .check_set_caller("sits_as_sf")
@@ -33,6 +34,7 @@ sits_as_sf <- function(data, ...) {
 #' @export
 #' @rdname sits_as_sf
 sits_as_sf.sits <- function(data, ..., crs = "EPSG:4326", as_crs = NULL) {
+    .check_samples_located(data)
     # Pre-conditions
     .check_samples(data)
     data <- .samples_convert_to_sits(data)
@@ -76,4 +78,67 @@ sits_as_sf.default <- function(data, ...) {
         stop(.conf("messages", "sits_as_sf"))
     }
     sits_as_sf(data, ...)
+}
+#' @title Convert an sf POINT object to a sits tibble
+#' @name  sits_sf_to_tibble
+#' @description
+#' Takes an sf object with POINT geometry and produces
+#' a sits tibble
+#'
+#' @param sf_object  An sf object with POINT geometry optionally containing
+#'   \code{start_date}, \code{end_date}, and \code{label} columns.
+#' @param start_date Start date for the samples
+#' @param end_date   End date for the samples
+#' @param label      Common label for the samples
+#' @param crs  CRS to reproject coordinates to before extracting
+#'   lon/lat (default: \code{"EPSG:4326"}).
+#' @return A sits tibble.
+#' @examples
+#' if (sits_run_examples()) {
+#'     # build an sf POINT object with start_date, end_date and label columns
+#'     sf_object <- sits_as_sf(cerrado_2classes)
+#'     # convert the sf object back into a sits tibble
+#'     samples <- sits_sf_to_tibble(sf_object)
+#' }
+#' @family data conversion
+#' @export
+sits_sf_to_tibble <- function(sf_object,
+                         start_date = NULL,
+                         end_date = NULL,
+                         label = NULL,
+                         crs = "EPSG:4326") {
+	.check_set_caller(".sf_to_tibble")
+	# Check geometry type
+	geom_types <- unique(as.character(sf::st_geometry_type(sf_object)))
+	.check_that(
+		all(geom_types %in% c("POINT", "MULTIPOINT")),
+		msg = "sf object must have POINT geometry"
+	)
+	if (.has(start_date))
+	    sf_object[["start_date"]] <- start_date
+	if (.has(end_date))
+	    sf_object[["end_date"]] <- end_date
+	if (.has(label))
+	    sf_object[["label"]] <- label
+
+	# Check required columns
+	required_cols <- c("start_date", "end_date", "label")
+	.check_that(
+		all(required_cols %in% colnames(sf_object)),
+		msg = "sf object must have start_date, end_date, and label columns"
+	)
+	# Reproject to target CRS
+	sf_object <- sf::st_transform(sf_object, crs = crs)
+	# Extract coordinates
+	coords <- sf::st_coordinates(sf_object)
+	# Build sits tibble
+	sits <- tibble::tibble(
+		longitude   = coords[, 1],
+		latitude    = coords[, 2],
+		start_date  = as.Date(sf_object[["start_date"]]),
+		end_date    = as.Date(sf_object[["end_date"]]),
+		label       = as.character(sf_object[["label"]])
+	)
+	class(sits) <- c("sits", class(sits))
+	sits
 }

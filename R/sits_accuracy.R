@@ -102,11 +102,12 @@
 #'     # make accuracy assessment
 #'     as <- sits_accuracy(label_cube, validation = ground_truth)
 #' }
+#' @family validation and accuracy
 #' @export
 sits_accuracy <- function(data, ...) {
     # Set caller to show in errors
     .check_set_caller("sits_accuracy")
-    .check_na_null_parameter(data)
+    .check_data(data)
     UseMethod("sits_accuracy", data)
 }
 #' @rdname sits_accuracy
@@ -151,8 +152,8 @@ sits_accuracy.class_vector_cube <- function(data, ...,
     .check_set_caller("sits_accuracy_class_vector_cube")
     segments <- .segments_read_vec(data)
     .check_chr_contains(
-        colnames(segments),
-        c(prediction_attr, reference_attr)
+        x = colnames(segments),
+        contains = c(prediction_attr, reference_attr)
     )
 
     # create prediction and reference data frames
@@ -299,6 +300,7 @@ sits_accuracy.default <- function(data, ...) {
 #' @return          Called for side effects.
 #'
 #' @keywords internal
+#' @family validation and accuracy
 #' @export
 sits_accuracy_summary <- function(x, digits = NULL) {
     # set caller to show in errors

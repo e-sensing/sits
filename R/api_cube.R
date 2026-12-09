@@ -12,7 +12,7 @@
 #' @param tiles  A set of tile names.
 #' @param ...    Additional arguments (see details).
 #'
-#' @returns See description of each function.
+#' @return See description of each function.
 #' @family cube and tile functions
 #' @keywords internal
 #' @name cube_api
@@ -22,28 +22,43 @@ NULL
 # ---- cube class utilities ----
 #' @title Strategy function to define a default data cube classes
 #' @name .cube_class_strategy_default
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @keywords internal
 #' @noRd
 #' @param  base_class   Base cube class.
 #' @param  source       Cube source.
 #' @param  collection   Cube collection.
-#' @param  s3_classs    S3 class defined for the cube.
+#' @param  s3_class     S3 class defined for the cube.
 #' @param  cube_class   Current cube class.
+#' @param  ...         Additional arguments, not used.
 #' @return cube classes
-.cube_class_strategy_default <- function(base_class, source, collection, s3_class, cube_class, ...) {
+.cube_class_strategy_default <- function(base_class,
+                                         source,
+                                         collection,
+                                         s3_class,
+                                         cube_class,
+                                         ...) {
     unique(c(base_class, s3_class, cube_class))
 }
 #' @title Strategy function to define `SAR (GRD)` data cube classes
 #' @name .cube_class_strategy_sar-grd
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param  base_class   Base cube class.
 #' @param  source       Cube source.
 #' @param  collection   Cube collection.
-#' @param  s3_classs    S3 class defined for the cube.
+#' @param  s3_class     S3 class defined for the cube.
 #' @param  cube_class   Current cube class.
+#' @param  ...         Additional arguments, not used.
 #' @return cube classes
-`.cube_class_strategy_sar-grd` <- function(base_class, source, collection, s3_class, cube_class, ...) {
+`.cube_class_strategy_sar-grd` <- function(base_class,
+                                           source,
+                                           collection,
+                                           s3_class,
+                                           cube_class,
+                                           ...) {
     is_sar <- .try(
         {
             .conf("sources", source, "collections", collection, "sar_cube")
@@ -57,15 +72,23 @@ NULL
 }
 #' @title Strategy function to define `SAR (RTC)` data cube classes
 #' @name `.cube_class_strategy_sar-rtc`
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param  base_class   Base cube class.
 #' @param  source       Cube source.
 #' @param  collection   Cube collection.
-#' @param  s3_classs    S3 class defined for the cube.
+#' @param  s3_class     S3 class defined for the cube.
 #' @param  cube_class   Current cube class.
+#' @param  ...         Additional arguments, not used.
 #' @return cube classes
-`.cube_class_strategy_sar-rtc` <- function(base_class, source, collection, s3_class, cube_class, ...) {
+`.cube_class_strategy_sar-rtc` <- function(base_class,
+                                           source,
+                                           collection,
+                                           s3_class,
+                                           cube_class,
+                                           ...) {
     is_sar <- .try(
         {
             .conf("sources", source, "collections", collection, "sar_cube")
@@ -80,15 +103,23 @@ NULL
 }
 #' @title Strategy function to define a `DEM` data cube class
 #' @name .cube_class_strategy_dem
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @keywords internal
 #' @noRd
 #' @param  base_class   Base cube class.
 #' @param  source       Cube source.
 #' @param  collection   Cube collection.
-#' @param  s3_classs    S3 class defined for the cube.
+#' @param  s3_class     S3 class defined for the cube.
 #' @param  cube_class   Current cube class.
+#' @param  ...         Additional arguments, not used.
 #' @return cube classes
-.cube_class_strategy_dem <- function(base_class, source, collection, s3_class, cube_class, ...) {
+.cube_class_strategy_dem <- function(base_class,
+                                     source,
+                                     collection,
+                                     s3_class,
+                                     cube_class,
+                                     ...) {
     is_dem <- .try(
         {
             .conf("sources", source, "collections", collection, "dem_cube")
@@ -102,15 +133,23 @@ NULL
 }
 #' @title Strategy function to define a `Rainfall` data cube class
 #' @name .cube_class_strategy_rainfall
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @keywords internal
 #' @noRd
 #' @param  base_class   Base cube class.
 #' @param  source       Cube source.
 #' @param  collection   Cube collection.
-#' @param  s3_classs    S3 class defined for the cube.
+#' @param  s3_class     S3 class defined for the cube.
 #' @param  cube_class   Current cube class.
+#' @param  ...         Additional arguments, not used.
 #' @return cube classes
-.cube_class_strategy_rainfall <- function(base_class, source, collection, s3_class, cube_class, ...) {
+.cube_class_strategy_rainfall <- function(base_class,
+                                          source,
+                                          collection,
+                                          s3_class,
+                                          cube_class,
+                                          ...) {
     is_rainfall <- grepl("rainfall", base_class, fixed = TRUE)
     if (is_rainfall) {
         unique(c(base_class, "rainfall_cube", s3_class, cube_class))
@@ -118,15 +157,23 @@ NULL
 }
 #' @title Strategy function to define a `Class` data cube class
 #' @name .cube_class_strategy_class
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param  base_class   Base cube class.
 #' @param  source       Cube source.
 #' @param  collection   Cube collection.
-#' @param  s3_classs    S3 class defined for the cube.
+#' @param  s3_class     S3 class defined for the cube.
 #' @param  cube_class   Current cube class.
+#' @param  ...         Additional arguments, not used.
 #' @return cube classes
-.cube_class_strategy_class <- function(base_class, source, collection, s3_class, cube_class, ...) {
+.cube_class_strategy_class <- function(base_class,
+                                       source,
+                                       collection,
+                                       s3_class,
+                                       cube_class,
+                                       ...) {
     is_class <- .try(
         {
             .conf("sources", source, "collections", collection, "class_cube")
@@ -144,15 +191,22 @@ NULL
 }
 #' @title Strategy function to define a `hls_cube` data cube class
 #' @name .cube_class_strategy_hls
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @keywords internal
 #' @noRd
 #' @param  base_class   Base cube class.
 #' @param  source       Cube source.
 #' @param  collection   Cube collection.
-#' @param  s3_classs    S3 class defined for the cube.
+#' @param  s3_class     S3 class defined for the cube.
 #' @param  cube_class   Current cube class.
+#' @param  ...         Additional arguments, not used.
 #' @return cube classes
-.cube_class_strategy_hls <- function(base_class, source, collection, s3_class, cube_class, ...) {
+.cube_class_strategy_hls <- function(base_class,
+                                     source,
+                                     collection,
+                                     s3_class,
+                                     cube_class,
+                                     ...) {
     is_hls_cube <- .try(
         {
             .conf("sources", source, "collections", collection, "hls_cube")
@@ -163,8 +217,43 @@ NULL
         unique(c(base_class, "hls_cube", s3_class, cube_class))
     }
 }
+#' @title Strategy function to define a `embeddings_cube` data cube class
+#' @name .cube_class_strategy_embeddings
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @keywords internal
+#' @noRd
+#' @param  base_class   Base cube class.
+#' @param  source       Cube source.
+#' @param  collection   Cube collection.
+#' @param  s3_class     S3 class defined for the cube.
+#' @param  cube_class   Current cube class
+#' @param  cube         Data cube
+#' @param  ...         Additional arguments, not used.
+#' @return cube classes
+.cube_class_strategy_embeddings <- function(base_class,
+                                            source,
+                                            collection,
+                                            s3_class,
+                                            cube_class,
+                                            cube,
+                                            ...) {
+    # Band prefix for embeddings
+    bands_prefix = .conf("embedding_band_prefix")
+    .check_chr(bands_prefix, len_min = 1, lan_max = 1, allow_empty = FALSE)
+    regex <- paste0("^", bands_prefix, "[0-9]+$")
+    is_embeddings_cube <- .try(
+        {
+            all(grepl(regex, .cube_bands(cube)))
+        },
+        .default = FALSE
+    )
+    if (is_embeddings_cube) {
+        unique(c("embeddings_cube", base_class, s3_class, cube_class))
+    }
+}
 #' @title Registry of class definition strategies
 #' @name .cube_class_rules
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @keywords internal
 #' @noRd
 #' @return class strategies
@@ -181,28 +270,38 @@ NULL
         # Class cube
         .cube_class_strategy_class,
         # HLS Cube
-        .cube_class_strategy_hls
+        .cube_class_strategy_hls,
+        # Embeddings cube
+        .cube_class_strategy_embeddings
     )
 }
 #' @title Define data cube class based on a set of rules
 #' @name .cube_define_class
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param  base_class   Base cube class.
 #' @param  source       Cube source.
 #' @param  collection   Cube collection.
-#' @param  s3_classs    S3 class defined for the cube.
+#' @param  s3_class     S3 class defined for the cube.
 #' @param  cube_class   Current cube class.
+#' @param  ...         Additional arguments, not used.
 #' @return cube classes
-.cube_define_class <- function(base_class, source, collection, s3_class, cube_class, ...) {
+.cube_define_class <- function(base_class,
+                               source,
+                               collection,
+                               s3_class,
+                               cube_class,
+                               ...) {
     # guess the class cube using the rules from the registry
     cube_class_new <- purrr::map(.cube_define_class_strategies(), function(fn) {
         fn(
-            base_class,
-            source,
-            collection,
-            s3_class,
-            cube_class,
+            base_class = base_class,
+            source = source,
+            collection = collection,
+            s3_class = s3_class,
+            cube_class = cube_class,
             ...
         )
     })
@@ -211,11 +310,11 @@ NULL
     # use the default cube if any class was found
     if (length(cube_class_new) == 0L) {
         cube_class_new <- .cube_class_strategy_default(
-            base_class,
-            source,
-            collection,
-            s3_class,
-            cube_class,
+            base_class = base_class,
+            source = source,
+            collection = collection,
+            s3_class = s3_class,
+            cube_class = cube_class,
             ...
         )
     }
@@ -224,6 +323,8 @@ NULL
 }
 
 #' @title Sets the class of a data cube
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @param ...  Provide additional class names.
@@ -233,6 +334,8 @@ NULL
 }
 #' @title Finds the class of a data cube
 #' @name .cube_find_class
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @return     The class of the data cube (if existing)
@@ -283,6 +386,7 @@ NULL
 # ---- cube manipulation ----
 #' @title Creates the description of a data cube
 #' @name .cube_create
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @keywords internal
 #' @noRd
 #'
@@ -298,6 +402,7 @@ NULL
 #' @param xmax        Spatial extent (xmax).
 #' @param ymax        Spatial extent (ymin).
 #' @param crs         CRS for cube (EPSG code or PROJ4 string).
+#' @param labels      Labels of the cube (optional).
 #' @param file_info   Tibble with information about files
 #'
 #' @return  A tibble containing a data cube
@@ -341,6 +446,7 @@ NULL
 #' @keywords internal
 #' @noRd
 #' @name .cube
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @param x  cube
 #'
 #' @return data cube object.
@@ -352,6 +458,7 @@ NULL
 #' @keywords internal
 #' @noRd
 #' @name .cube
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @param x  cube
 #'
 #' @return data cube from base_info
@@ -363,6 +470,7 @@ NULL
 #' @keywords internal
 #' @noRd
 #' @name .cube_class_areas
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @param cube       class cube
 #'
 #' @return A \code{vector} with the areas of the cube labels.
@@ -386,6 +494,7 @@ NULL
 #' @keywords internal
 #' @noRd
 #' @name .cube_area_freq
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @param cube       class cube
 #'
 #' @return A \code{vector} with the area and pixel frequency of the cube labels.
@@ -420,8 +529,10 @@ NULL
 #' @keywords internal
 #' @noRd
 #' @name .cube_bands
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
 #' @param cube       Data cube
 #' @param add_cloud  Include the cloud band?
+#' @param dissolve   Combine repeated bands?
 #'
 #' @return A \code{vector} with the cube bands.
 .cube_bands <- function(cube, add_cloud = TRUE, dissolve = TRUE) {
@@ -467,6 +578,7 @@ NULL
 #' @keywords internal
 #' @noRd
 #' @name .cube_labels
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
 #' @param cube       Data cube
 #' @param dissolve   Combine repeated labels?
 #'
@@ -512,6 +624,7 @@ NULL
 #' @keywords internal
 #' @noRd
 #' @name .cube_collection
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
 #' @param cube  data cube
 #' @return collection associated to the cube
 .cube_collection <- function(cube) {
@@ -535,6 +648,7 @@ NULL
 #' @keywords internal
 #' @noRd
 #' @name .cube_crs
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @param cube  data cube
 #' @return crs associated to the cube
 .cube_crs <- function(cube) {
@@ -554,6 +668,7 @@ NULL
 #' @keywords internal
 #' @noRd
 #' @name .cube_period
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @param cube  data cube
 #' @return period in days associated to the cube
 .cube_period <- function(cube) {
@@ -574,6 +689,7 @@ NULL
 #' @keywords internal
 #' @noRd
 #' @name .cube_adjust_crs
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
 #' @param cube  data cube
 #' @return data cube with adjusted crs
 .cube_adjust_crs <- function(cube) {
@@ -587,38 +703,6 @@ NULL
 #' @export
 .cube_adjust_crs.default <- function(cube) {
     cube
-}
-#' @title Adjust cube tile name
-#' @keywords internal
-#' @noRd
-#' @name .cube_convert_tile_name
-#' @param cube  data cube
-#' @return data cube with adjusted tile name
-.cube_convert_tile_name <- function(cube) {
-    dplyr::mutate(
-        cube,
-        tile = ifelse(
-            .data[["tile"]] == "NoTilingSystem",
-            paste0(.data[["tile"]], "-", dplyr::row_number()),
-            .data[["tile"]]
-        )
-    )
-}
-#' @title Adjust cube tile name
-#' @keywords internal
-#' @noRd
-#' @name .cube_revert_tile_name
-#' @param cube  data cube
-#' @return data cube with adjusted tile name
-.cube_revert_tile_name <- function(cube) {
-    dplyr::mutate(
-        cube,
-        tile = ifelse(
-            grepl("NoTilingSystem", .data[["tile"]]),
-            "NoTilingSystem",
-            .data[["tile"]]
-        )
-    )
 }
 #' @title Return the S3 class of the cube
 #' @name .cube_s3class
@@ -648,7 +732,8 @@ NULL
         source = source,
         collection = collection,
         s3_class = s3_class,
-        cube_class = class(cube)
+        cube_class = class(cube),
+        cube = cube
     )
 }
 #' @export
@@ -660,6 +745,7 @@ NULL
 }
 #' @title Return the X resolution
 #' @name .cube_xres
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @keywords internal
 #' @noRd
 #'
@@ -670,6 +756,7 @@ NULL
 }
 #' @title Return the Y resolution
 #' @name .cube_yres
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @keywords internal
 #' @noRd
 #'
@@ -748,6 +835,8 @@ NULL
     .cube_source(cube)
 }
 #' @title Get start date from each tile in a cube
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @return  A vector of dates.
@@ -766,6 +855,8 @@ NULL
     .cube_start_date(cube)
 }
 #' @title Get end date from each tile in a cube
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @return  A vector of dates.
@@ -784,6 +875,8 @@ NULL
     .cube_end_date(cube)
 }
 #' @title Get timeline from each tile in a cube
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A cube.
 #' @details
@@ -806,6 +899,8 @@ NULL
 }
 
 #' @title Check if cube is complete
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A cube.
 #' @return      TRUE/FALSE
@@ -830,6 +925,8 @@ NULL
 }
 #' @title Check that cube is regular
 #' @name .cube_is_regular
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @keywords internal
 #' @noRd
 #' @param cube  datacube
@@ -854,6 +951,7 @@ NULL
 
 #' @title Check that cube has unique period
 #' @name .cube_has_unique_period
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param cube  datacube
@@ -864,6 +962,7 @@ NULL
 
 #' @title Check that cube is a base cube
 #' @name .cube_is_base
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param cube  datacube
@@ -873,6 +972,8 @@ NULL
 }
 
 #' @title Find out how many images are in cube during a period
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @param period  Period character vector in ISO format.
@@ -880,7 +981,7 @@ NULL
 #' @details
 #' Compute how many images were acquired in different periods
 #' and different tiles.
-#' @returns A tibble
+#' @return A tibble
 .cube_timeline_acquisition <- function(cube, period, origin) {
     UseMethod(".cube_timeline_acquisition", cube)
 }
@@ -937,17 +1038,48 @@ NULL
 }
 # ---- iteration ----
 #' @title Tile iteration
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @param fn  A function that receives and return a tile.
 #' @param ...  Additional arguments to be passed to `fn`.
 #' @details
 #' Iterates over each cube tile, passing tile to function's first argument.
-#' @returns  A processed data cube.
+#' @return  A processed data cube.
 .cube_foreach_tile <- function(cube, fn, ...) {
     slider::slide_dfr(cube, fn, ...)
 }
+#' @title Create the jobs of a data cube
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
+#' @noRd
+#' @param cube  A data cube.
+#' @param fn  A function that receives a tile and returns a tibble with the
+#'   jobs of the tile, one row per job.
+#' @param ...  Additional arguments to be passed to `fn`.
+#' @details
+#' The column `group` holds the name of the tile of each job, the groups
+#' that \code{.jobs_map_queue()} runs.
+#' @return  A tibble with the jobs of every tile, in the order of the cube.
+.cube_jobs_create <- function(cube, fn, ...) {
+    slider::slide_dfr(cube, function(tile) {
+        jobs <- fn(tile, ...)
+        # add_column reads no column of the jobs, which may have a tile column
+        tibble::add_column(jobs, group = .tile_name(tile), .before = 1L)
+    })
+}
 # ---- spatial ----
+#' @title Bounding box of each tile of a cube
+#' @name .cube_bbox
+#' @description Gives the bbox of each tile of a cube.
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
+#' @noRd
+#' @param cube    A data cube.
+#' @param as_crs  CRS of the bbox (EPSG code or PROJ4 string);
+#'   NULL keeps the crs of each tile.
+#' @return A tibble with the bbox of each tile.
 .cube_bbox <- function(cube, as_crs = NULL) {
     UseMethod(".cube_bbox", cube)
 }
@@ -962,6 +1094,15 @@ NULL
         .cube_find_class()
     .cube_bbox(cube, as_crs = as_crs)
 }
+#' @title Bounding boxes of a cube as sf
+#' @name .cube_as_sf
+#' @description Converts the bbox of each tile of a cube to an `sf` object.
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
+#' @noRd
+#' @param cube    A data cube.
+#' @param as_crs  CRS of the output (EPSG code or PROJ4 string).
+#' @return An `sf` object with one polygon per tile.
 .cube_as_sf <- function(cube, as_crs = NULL) {
     UseMethod(".cube_as_sf", cube)
 }
@@ -977,6 +1118,8 @@ NULL
     .cube_as_sf(cube, as_crs = as_crs)
 }
 #' @title What tiles intersect \code{roi} parameter?
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @param roi  A region of interest (ROI).
@@ -996,6 +1139,8 @@ NULL
     .cube_intersects(cube, roi)
 }
 #' @title Filter tiles that intersect \code{roi} parameter.
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @param roi  A region of interest (ROI).
@@ -1020,6 +1165,8 @@ NULL
 }
 
 #' @title Manage s2Geometry of a given cube
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube    A data cube.
 #' @param use_s2  Enable/Disable s2 geometry in geometry operations.
@@ -1036,11 +1183,17 @@ NULL
     cube
 }
 #' @export
+`.cube_geometry_use_s2.bdc_cube_landsat-2m` <- function(cube, use_s2) {
+    .cube_geometry_use_s2.ogh_cube(cube = cube, use_s2 = use_s2)
+}
+#' @export
 .cube_geometry_use_s2.default <- function(cube, use_s2) {
     # Return
     cube
 }
 #' @title Test tiles with images during an interval
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @param start_date,end_date  Dates of interval.
@@ -1063,6 +1216,8 @@ NULL
     .cube_during(cube, start_date, end_date)
 }
 #' @title Filter tiles inside a temporal interval
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @param start_date,end_date  Dates of interval.
@@ -1090,6 +1245,8 @@ NULL
 }
 
 #' @title Filter tiles by sparse dates
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @param dates A character vector with dates.
@@ -1121,6 +1278,8 @@ NULL
     .cube_filter_dates(cube = cube, dates = dates)
 }
 #' @title Filter cube based on a set of bands
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @param bands  Band names.
@@ -1142,6 +1301,8 @@ NULL
     .cube_filter_bands(cube, bands)
 }
 #' @title Filter tiles that are non-empty.
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @return  A filtered data cube.
@@ -1150,6 +1311,8 @@ NULL
     cube[not_empty, ]
 }
 #' @title Returns the tile names of a data cube
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @return  Names of tiles.
@@ -1168,8 +1331,11 @@ NULL
     .cube_tiles(cube)
 }
 #' @title Returns the paths of a data cube
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
+#' @param bands  Band names; NULL for all bands.
 #' @return  Paths of images in the cube
 .cube_paths <- function(cube, bands = NULL) {
     UseMethod(".cube_paths", cube)
@@ -1186,6 +1352,8 @@ NULL
     .cube_paths(cube, bands)
 }
 #' @title Find if the cube is local
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube
 #' @return  TRUE/FALSE
@@ -1204,6 +1372,8 @@ NULL
     .cube_is_local(cube)
 }
 #' @title Filter the cube using tile names
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
+#' @keywords internal
 #' @noRd
 #' @param cube  A data cube.
 #' @param tiles  Tile names.
@@ -1223,13 +1393,64 @@ NULL
     .cube_filter_tiles(cube, tiles)
 }
 
+#' @title  Is a cube static?
+#' @name   .cube_is_static
+#' @description Tells if a cube is static: its one date is copied to every
+#'   date of the other cube in a merge, as for a DEM.
+#' @author Rolf Simoes,     \email{rolfsimoes@@gmail.com}
+#' @keywords internal
+#' @noRd
+#' @param  cube  Data cube
+#' @return TRUE or FALSE
+.cube_is_static <- function(cube) {
+    UseMethod(".cube_is_static", cube)
+}
+#' @export
+.cube_is_static.dem_cube <- function(cube) {
+    TRUE
+}
+#' @export
+.cube_is_static.default <- function(cube) {
+    FALSE
+}
+#' @title  Content of a cube as text keys
+#' @name   .cube_file_keys
+#' @description Builds one key of tile, band, date and file for each record of a
+#'   cube.
+#' @author Rolf Simoes,     \email{rolfsimoes@@gmail.com}
+#' @keywords internal
+#' @noRd
+#' @param  cube  Data cube
+#' @return Sorted keys of tile, band, date and file of every record
+.cube_file_keys <- function(cube) {
+    keys <- slider::slide(cube, function(tile) {
+        paste(.tile_name(tile), .fi_keys(.fi(tile)))
+    })
+    sort(unlist(keys))
+}
 #' @title Create internal cube features with ID
+#' @name .cube_split_features
+#' @description Splits each tile into one row per file id. The methods stop if
+#'   a feature has more than one date.
+#' @author Rolf Simoes,     \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param cube  data cube
 #' @return cube with feature ID in file info
 .cube_split_features <- function(cube) {
     UseMethod(".cube_split_features", cube)
 }
+#' @title Create internal cube features with ID, for a raster cube
+#' @name .cube_split_features.raster_cube
+#' @description Method of `.cube_split_features()` for raster cubes.
+#'   Nests the file_info of each tile by file id and replicates the tile.
+#'   Stops if a feature has more than one date.
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @keywords internal
+#' @noRd
+#' @param cube  data cube
+#' @return cube with feature ID in file info
 #' @export
 .cube_split_features.raster_cube <- function(cube) {
     # Process for each tile and return a cube
@@ -1238,12 +1459,28 @@ NULL
         features <- tidyr::unnest(features, "file_info")
         features[["feature"]] <- features[["fid"]]
         features <- tidyr::nest(features, file_info = -c("tile", "feature"))
+        # a feature with two dates would be written as its first date only
+        one_date <- purrr::map_lgl(features[["file_info"]], .fi_has_one_date)
+        .check_that(
+            all(one_date),
+            msg = .conf("messages", ".cube_split_features")
+        )
         # Replicate each tile so that we can copy file_info to cube
         tile <- tile[rep(1L, nrow(features)), ]
         tile[["file_info"]] <- features[["file_info"]]
         tile
     })
 }
+#' @title Create internal cube features with ID, for other classes
+#' @name .cube_split_features.default
+#' @description Method of `.cube_split_features()` for a cube that has lost
+#'   its class. Finds the class and calls the generic again.
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
+#' @noRd
+#' @param cube  data cube
+#' @return cube with feature ID in file info
 #' @export
 .cube_split_features.default <- function(cube) {
     cube <- cube |>
@@ -1252,6 +1489,8 @@ NULL
     .cube_split_features(cube)
 }
 #' @title Split assets for a data cube by assigning a unique ID
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param  cube  datacube
 #' @return a data cube with assets (file ID)
@@ -1302,8 +1541,11 @@ NULL
     .cube_split_assets(cube)
 }
 #' @title Merge tiles in a data cube
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
 #' @noRd
 #' @param features  cube features
+#' @param cube  A data cube.
 #' @return merged data cube
 .cube_merge_tiles <- function(cube) {
     UseMethod(".cube_merge_tiles", cube)
@@ -1354,8 +1596,11 @@ NULL
     .cube_merge_tiles(cube)
 }
 #' @title Cube contains CLOUD band
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
+#' @keywords internal
 #' @noRd
 #' @param features  cube features
+#' @param cube  A data cube.
 #' @return merged data cube
 .cube_contains_cloud <- function(cube) {
     UseMethod(".cube_contains_cloud", cube)
@@ -1373,6 +1618,7 @@ NULL
 }
 #' @title Check if bboxes of all tiles of the cube are the same
 #' @name .cube_has_unique_bbox
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param  cube         input data cube
@@ -1405,6 +1651,7 @@ NULL
 }
 #' @title Check if sizes of all tiles of the cube are the same
 #' @name .cube_has_unique_tile_size
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param  cube         input data cube
@@ -1423,6 +1670,7 @@ NULL
 
 #' @title Check if resolutions of all tiles of the cube are the same
 #' @name .cube_has_unique_resolution
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param  cube         input data cube
@@ -1433,6 +1681,7 @@ NULL
 # ---- derived_cube ----
 #' @title Get derived class of a cube
 #' @name .cube_derived_class
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param cube A cube
@@ -1444,6 +1693,7 @@ NULL
 # ---- token-related functions ----
 #' @title Generate token to cube
 #' @name .cube_token_generator
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param  cube input data cube
@@ -1558,6 +1808,7 @@ NULL
 }
 #' @title Flush token in a cube
 #' @name .cube_token_flush
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @keywords internal
 #' @noRd
 #' @param  cube input data cube
@@ -1582,6 +1833,7 @@ NULL
 }
 #' @title Check if a cube token was expired
 #' @name .cube_is_token_expires
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param cube input data cube
@@ -1620,6 +1872,7 @@ NULL
 }
 #' @title Check if cube requires GDAL Auth
 #' @name .cube_uses_gdal_auth
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @keywords internal
 #' @noRd
 #' @param  cube input data cube
@@ -1643,6 +1896,7 @@ NULL
 }
 #' @title Split the cube by tiles and bands
 #' @name .cube_split_tiles_bands
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @keywords internal
 #' @noRd
 #' @param cube input data cube
@@ -1660,77 +1914,35 @@ NULL
         list(tile, band)
     })
 }
-#' @title Split the cube by samples
-#' @name .cube_split_chunks_samples
+#' @title Sensor of a cube
+#' @name .cube_sensor
+#' @description Gives the sensor of each tile of a cube, with repeated values
+#'   combined.
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
 #' @keywords internal
 #' @noRd
-#' @param cube input data cube
-#' @param samples_sf samples in sf format
-#'
-#' @return  a data.frame with cube chunks
-.cube_split_chunks_samples <- function(cube, samples_sf) {
-    # Hold s2 status
-    s2_status <- sf::sf_use_s2()
-    suppressMessages(sf::sf_use_s2(FALSE))
-    # Back to original status on exit
-    on.exit(suppressMessages(sf::sf_use_s2(s2_status)))
-    # Get block size of raster file
-    block <- .raster_file_blocksize(.raster_open_rast(.tile_path(cube)))
-    # Terra requires at least two pixels to recognize an extent as valid
-    # polygon and not a line or point
-    block <- .block_regulate_size(block)
-    cube_chunks <- slider::slide(cube, function(tile) {
-        chunks <- .tile_chunks_create(
-            tile = tile,
-            overlap = 0L,
-            block = block
-        )
-        chunks_sf <- .bbox_as_sf(
-            .bbox(chunks, by_feature = TRUE),
-            as_crs = sf::st_crs(samples_sf)
-        )
-        chunks_sf <- dplyr::bind_cols(chunks_sf, chunks)
-        chunks_sf <- chunks_sf[.intersects(chunks_sf, samples_sf), ]
-        if (nrow(chunks_sf) == 0L) {
-            return(NULL)
-        }
-        chunks_sf[["tile"]] <- tile[["tile"]]
-        chunks_sf <- dplyr::group_by(chunks_sf, .data[["row"]], .data[["tile"]])
-        chunks_sf <- dplyr::summarise(chunks_sf)
-        chunks_sf <- slider::slide(chunks_sf, function(chunk_sf) {
-            chunk_sf[["samples"]] <- list(samples_sf[
-                .within(samples_sf, chunk_sf),
-            ])
-            chunk_sf
-        })
-        chunks_sf
-    })
-    unlist(cube_chunks, recursive = FALSE)
-}
-#' @title  Return base info
-#' @name .cube_has_base_info
-#' @keywords internal
-#' @noRd
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#'
-#' @param  cube       Raster cube
-#' @return            TRUE/FALSE
-#'
-#'
-.cube_has_base_info <- function(cube) {
-    .has(cube[["base_info"]])
-}
-
+#' @param cube  A data cube.
+#' @return The sensor names of the cube.
 .cube_sensor <- function(cube) {
     .dissolve(slider::slide(cube, .tile_sensor))
 }
 
+#' @title Satellite of a cube
+#' @name .cube_satellite
+#' @description Gives the satellite of each tile of a cube, with repeated values
+#'   combined.
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @keywords internal
+#' @noRd
+#' @param cube  A data cube.
+#' @return The satellite names of the cube.
 .cube_satellite <- function(cube) {
     .dissolve(slider::slide(cube, .tile_satellite))
 }
 
 #' @title  Return cube grid system
 #' @name .cube_grid_system
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @keywords internal
 #' @noRd
 #'
@@ -1744,6 +1956,7 @@ NULL
 }
 #' @title  Return unique values from cube files (useful for class cubes)
 #' @name .cube_unique_values
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
 #' @keywords internal
 #' @noRd
 #'
@@ -1779,10 +1992,9 @@ NULL
         multicores = multicores
     )
     # Prepare parallel processing
-    if (is.null(sits_env[["cluster"]])) {
-        .parallel_start(workers = multicores)
-        on.exit(.parallel_stop(), add = TRUE)
-    }
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
+
     # Extract unique values from all tiles
     tile_values <- slider::slide(cube, function(tile) {
         # Generate tile chunks
@@ -1817,4 +2029,63 @@ NULL
     tile_values <- unique(unlist(tile_values))
     # Remove NA and sort values (to keep it compatible with terra::freq)
     sort(tile_values[!is.na(tile_values)])
+}
+#' @title Get the COG overview resampling method for a cube
+#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
+#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
+#' @keywords internal
+#' @noRd
+#' @param cube Data cube
+#' @return Name of the GDAL resampling method
+.cube_overview_resampling <- function(cube) {
+    # Get the overview resampling configuration
+    conf <- .conf("gdal_presets", "cog", "overview_resampling")
+    # Get the default overview resampling method
+    overview_resampling <- conf[["default"]]
+    # If cube is class, use different method
+    if (inherits(cube, "class_cube")) {
+        overview_resampling <- conf[["class"]]
+    }
+    # Return!
+    overview_resampling
+}
+#' @title Replace part of a data cube's file_info paths
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @noRd
+#' @keywords internal
+#'
+#' @param cube        A sits data cube (`raster_cube` or a derived cube).
+#' @param pattern     Text to look for inside each image path.
+#' @param replacement New text to substitute for `pattern`.
+#' @param column      Name of the `file_info` column to edit. Default "path".
+#' @param fixed       If TRUE (default), `pattern` is matched literally; if
+#'                    FALSE, it is treated as a regular expression.
+#'
+#' @return The data cube with updated paths, preserving its structure/class.
+.cube_replace_path <- function(cube,
+                               pattern,
+                               replacement,
+                               column = "path",
+                               fixed = TRUE) {
+    # pre-conditions
+    .check_is_raster_cube(cube)
+    # set caller to show in errors (after the cube check, which sets its own)
+    .check_set_caller(".cube_replace_path")
+    .check_chr_parameter(pattern, len_min = 1L, len_max = 1L)
+    .check_chr_parameter(replacement, len_min = 1L, len_max = 1L)
+    .check_chr_parameter(column, len_min = 1L, len_max = 1L)
+    .check_lgl_parameter(fixed)
+    # the target column must exist in the file_info of every tile
+    .check_that(
+        all(slider::slide_lgl(cube, function(tile) {
+            column %in% names(.fi(tile))
+        }))
+    )
+    # Edit only the target column inside each tile's nested file_info, keeping
+    # the cube object (and therefore its S3 classes) untouched otherwise.
+    cube[["file_info"]] <- purrr::map(cube[["file_info"]], function(fi) {
+        fi[[column]] <- gsub(pattern, replacement, fi[[column]], fixed = fixed)
+        fi
+    })
+    cube
 }

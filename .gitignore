@@ -2,6 +2,7 @@
 .Rprofile
 .Rhistory
 .RData
+.RDataTmp
 .Ruserdata
 .DS_Store
 packrat/lib*/
@@ -29,7 +30,12 @@ _snaps/
 tags
 R/tags
 *.swp
-RtmpJFrMnd.log
+*.log
 .rcookies
 .lintr
 docs
+.posit/assistant
+sits.Rcheck/
+*.tar.gz
+presentations
+plan

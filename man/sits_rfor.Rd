@@ -4,7 +4,7 @@
 \alias{sits_rfor}
 \title{Train random forest models}
 \usage{
-sits_rfor(samples = NULL, num_trees = 100L, mtry = NULL, ...)
+sits_rfor(samples = NULL, num_trees = 100L, mtry = NULL, classwt = NULL, ...)
 }
 \arguments{
 \item{samples}{Time series with the training samples
@@ -19,6 +19,10 @@ row gets predicted at least a few times (default: 100)
 each split (default: NULL - use default value of
 \code{randomForest::randomForest()} function, i.e.
 \code{floor(sqrt(features))}).}
+
+\item{classwt}{Assigns priors to classes, influencing the Gini index for splitting.
+Note that this parameter affects the tree-building process
+rather than just post-hoc voting.}
 
 \item{...}{Other parameters to be passed
 to `randomForest::randomForest` function.}
@@ -49,6 +53,20 @@ if (sits_run_examples()) {
     plot(point_class)
 }
 }
+\seealso{
+Other machine learning:
+\code{\link[=sits_formula_linear]{sits_formula_linear()}},
+\code{\link[=sits_formula_logref]{sits_formula_logref()}},
+\code{\link[=sits_lightgbm]{sits_lightgbm()}},
+\code{\link[=sits_lighttae]{sits_lighttae()}},
+\code{\link[=sits_lstm_fcn]{sits_lstm_fcn()}},
+\code{\link[=sits_mlp]{sits_mlp()}},
+\code{\link[=sits_resnet]{sits_resnet()}},
+\code{\link[=sits_svm]{sits_svm()}},
+\code{\link[=sits_tae]{sits_tae()}},
+\code{\link[=sits_tempcnn]{sits_tempcnn()}},
+\code{\link[=sits_xgboost]{sits_xgboost()}}
+}
 \author{
 Alexandre Ywata de Carvalho, \email{alexandre.ywata@ipea.gov.br}
 
@@ -56,3 +74,4 @@ Rolf Simoes, \email{rolfsimoes@gmail.com}
 
 Gilberto Camara, \email{gilberto.camara@inpe.br}
 }
+\concept{machine learning}

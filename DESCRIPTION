@@ -1,6 +1,6 @@
 Package: sits
 Type: Package
-Version: 1.5.4
+Version: 2.0.0
 Title: Satellite Image Time Series Analysis for Earth Observation Data Cubes
 Authors@R: c(person('Rolf', 'Simoes', role = c('aut'), email = 'rolfsimoes@gmail.com'),
              person('Gilberto', 'Camara', role = c('aut', 'cre', 'ths'), email = 'gilberto.camara.inpe@gmail.com'),
@@ -13,28 +13,40 @@ Authors@R: c(person('Rolf', 'Simoes', role = c('aut'), email = 'rolfsimoes@gmail
              person('Alber', 'Sanchez', role = c('ctb'), email = 'alber.ipia@inpe.br'),
              person('Alexandre', 'Assuncao', role = c('ctb'), email = 'alexcarssuncao@gmail.com'),
              person('Daniel', 'Falbel', role = c('ctb'), email = 'dfalbel@gmail.com'),
+             person('Renato', 'Assuncao', role = c('ctb'), email = 'assuncaoest@gmail.com'),
+             person('Alexandre', 'Carvalho', role = c('ctb'), email = 'ywatacarvalho@gmail.com'),
              person('Gilberto', 'Queiroz', role = c('ctb'), email = 'gilberto.queiroz@inpe.br'),
              person('Johannes', 'Reiche', role = c('ctb'), email = 'johannes.reiche@wur.nl'),
              person('Pedro', 'Andrade', role = c('ctb'), email = 'pedro.andrade@inpe.br'),
              person('Pedro', 'Brito', role = c('ctb'), email = 'pedro_brito1997@hotmail.com'),
-             person('Renato', 'Assuncao', role = c('ctb'), email = 'assuncaoest@gmail.com'),
-             person('Ricardo', 'Cartaxo', role = c('ctb'), email = 'rcartaxoms@gmail.com')
+             person('Ricardo', 'Cartaxo', role = c('ctb'), email = 'rcartaxoms@gmail.com'),
+             person('Bianca', 'Zadrozny', role = c('ctb'), email = 'biancaz@gmail.com')
              )
 Maintainer: Gilberto Camara <gilberto.camara.inpe@gmail.com>
 Description: An end-to-end toolkit for land use and land cover classification
-    using big Earth observation data. Builds satellite image data cubes from cloud collections.
+    using big Earth observation data. 
+    Builds satellite image data cubes from cloud collections from
+    Planetary Computer, AWS, Copernicus Data Space Ecosystem,
+    Digital Earth Africa, Digital Earth Australia, and Brazil Data Cube.
     Supports visualization methods for images and time series and 
     smoothing filters for dealing with noisy time series.
     Enables merging of multi-source imagery (SAR, optical, DEM).
-    Includes functions for quality assessment of training samples using self-organized maps and  
-    to reduce training samples imbalance. Provides machine learning algorithms including support vector machines, 
+    Includes functions for quality assessment of training samples 
+    using self-organized maps and  
+    for reducing training samples imbalance. 
+    Provides machine learning algorithms including support vector machines, 
     random forests, extreme gradient boosting, multi-layer perceptrons,
     temporal convolution neural networks, and temporal attention encoders.
     Performs efficient classification of big Earth observation data cubes and includes 
     functions for post-classification smoothing based on Bayesian inference. 
+    Performance is optimized for both CPU and GPU hardware.
     Enables best practices for estimating area and assessing accuracy of land change. 
     Includes object-based spatio-temporal segmentation for space-time OBIA.
-    Minimum recommended requirements: 16 GB RAM and 4 CPU dual-core.
+    Supports generating embeddings using self-supervised learning 
+    with masked autoencoders, 'LeJEPA' (Lean Joint-Embedding Predictive
+    Architecture), 'VICReg' (Variance-Invariance-Covariance
+    Regularization) and Barlow Twins. 
+    Minimum recommended requirements: 32 GB RAM and 8 CPU dual-core.
 Encoding: UTF-8
 Language: en-US
 Depends: R (>= 4.1.0)
@@ -67,56 +79,58 @@ Imports:
     tmap (>= 4.1),
     torch (>= 0.16.3),
     units,
-    utils
+    utils,
+    vctrs
 Suggests:
-    aws.s3,
+    arrow,
     caret,
     cli,
     cols4all (>= 0.8.0),
     covr,
+    DBI,
     dendextend,
     dtwclust,
     digest,
+    duckdb,
     e1071,
     exactextractr,
     FNN,
     gdalcubes (>= 0.7.0),
     geojsonsf,
+    ggalluvial,
     ggplot2,
+    IncDTW,
     jsonlite,
     kohonen (>= 3.0.11),
     lightgbm,
     methods,
     mgcv,
-    nnet,
     openxlsx,
     parallelly,
-    proxy,
     randomForestExplainer,
     RColorBrewer,
     RcppArmadillo (>= 14.0.0),
+    Rtsne,
     scales,
     snic,
-    spdep,
     stars,
     stringr,
-    supercells (>= 1.0.0),
+    supercells (>= 2.0.1),
     testthat (>= 3.1.3),
     tools,
-    xgboost
+    xgboost (>= 3.2.1)
 Config/testthat/edition: 3
 Config/testthat/parallel: false
 Config/testthat/start-first: cube, raster, regularize, data, ml
 LinkingTo:
     Rcpp,
     RcppArmadillo
-RoxygenNote: 7.3.3
 Collate: 
     'api_accessors.R'
     'api_accuracy.R'
     'api_apply.R'
     'api_band.R'
-    'api_bayts.R'
+    'api_barlow_twins.R'
     'api_bbox.R'
     'api_block.R'
     'api_check.R'
@@ -128,14 +142,15 @@ Collate:
     'api_combine_predictions.R'
     'api_comp.R'
     'api_conf.R'
+    'api_conf_hf.R'
+    'api_contrastive_learning.R'
     'api_crop.R'
     'api_csv.R'
     'api_cube.R'
     'api_data.R'
     'api_debug.R'
-    'api_detect_change.R'
     'api_download.R'
-    'api_dtw.R'
+    'api_encode.R'
     'api_environment.R'
     'api_factory.R'
     'api_file_info.R'
@@ -152,9 +167,8 @@ Collate:
     'api_ml_model.R'
     'api_message.R'
     'api_mosaic.R'
-    'api_opensearch.R'
     'api_parallel.R'
-    'api_patterns.R'
+    'api_parquet.R'
     'api_period.R'
     'api_plot_time_series.R'
     'api_plot_raster.R'
@@ -167,23 +181,26 @@ Collate:
     'api_regularize.R'
     'api_request.R'
     'api_request_httr2.R'
+    'api_rng.R'
     'api_roi.R'
     'api_samples.R'
+    'api_sankey.R'
     'api_segments.R'
     'api_select.R'
     'api_sf.R'
     'api_shp.R'
-    'api_signal.R'
     'api_smooth.R'
+    'api_smooth_torch.R'
     'api_smote.R'
     'api_som.R'
     'api_source.R'
+    'api_source_aef.R'
     'api_source_aws.R'
     'api_source_bdc.R'
     'api_source_cdse.R'
-    'api_source_cdse_os.R'
     'api_source_deafrica.R'
     'api_source_deaustralia.R'
+    'api_source_hf.R'
     'api_source_hls.R'
     'api_source_local.R'
     'api_source_mpc.R'
@@ -193,15 +210,23 @@ Collate:
     'api_source_terrascope.R'
     'api_source_usgs.R'
     'api_space_time_operations.R'
+    'api_ssl.R'
+    'api_ssl_barlow_twins.R'
+    'api_ssl_lejepa.R'
+    'api_ssl_mae.R'
+    'api_ssl_vicreg.R'
     'api_stac.R'
     'api_stats.R'
     'api_summary.R'
     'api_texture.R'
+    'api_texture_cpp.R'
+    'api_texture_torch.R'
     'api_tibble.R'
     'api_tile.R'
     'api_timeline.R'
     'api_tmap.R'
     'api_torch.R'
+    'api_torch_dataset.R'
     'api_torch_psetae.R'
     'api_ts.R'
     'api_tuning.R'
@@ -220,23 +245,23 @@ Collate:
     'sits_apply.R'
     'sits_accuracy.R'
     'sits_bands.R'
-    'sits_bayts.R'
+    'sits_barlow_twins.R'
     'sits_bbox.R'
     'sits_classify.R'
     'sits_colors.R'
     'sits_combine_predictions.R'
     'sits_config.R'
+    'sits_contrastive_learning.R'
     'sits_csv.R'
     'sits_cube.R'
     'sits_cube_copy.R'
     'sits_cube_local.R'
+    'sits_cube_replace_path.R'
     'sits_clean.R'
     'sits_cluster.R'
-    'sits_detect_change.R'
-    'sits_detect_change_method.R'
-    'sits_dtw.R'
+    'sits_encode.R'
     'sits_factory.R'
-    'sits_filters.R'
+    'sits_from_hf.R'
     'sits_geo_dist.R'
     'sits_get_data.R'
     'sits_get_class.R'
@@ -254,8 +279,11 @@ Collate:
     'sits_mlp.R'
     'sits_mosaic.R'
     'sits_model_export.R'
+    'sits_parallel.R'
+    'sits_parquet.R'
     'sits_patterns.R'
     'sits_plot.R'
+    'sits_pre_train.R'
     'sits_predictors.R'
     'sits_reclassify.R'
     'sits_reduce.R'
@@ -263,9 +291,14 @@ Collate:
     'sits_regularize.R'
     'sits_resnet.R'
     'sits_sample_functions.R'
+    'sits_sankey.R'
     'sits_segmentation.R'
     'sits_select.R'
     'sits_sf.R'
+    'sits_ssl_barlow_twins.R'
+    'sits_ssl_lejepa.R'
+    'sits_ssl_mae.R'
+    'sits_ssl_vicreg.R'
     'sits_smooth.R'
     'sits_som.R'
     'sits_stars.R'
@@ -275,6 +308,7 @@ Collate:
     'sits_terra.R' 
     'sits_texture.R'
     'sits_timeline.R'
+    'sits_to_hf.R'
     'sits_train.R'
     'sits_tuning.R'
     'sits_utils.R'
@@ -284,3 +318,4 @@ Collate:
     'sits_variance.R'
     'sits_xlsx.R'
     'zzz.R'
+Config/roxygen2/version: 8.1.2

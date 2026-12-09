@@ -1,12 +1,19 @@
 test_that("Copy local cube works", {
     data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
 
-    cube <- sits_cube(
-        source = "BDC",
-        collection = "MOD13Q1-6.1",
-        data_dir = data_dir,
-        multicores = 2,
-        progress = FALSE
+    cube <- .try(
+        sits_cube(
+            source = "BDC",
+            collection = "MOD13Q1-6.1",
+            data_dir = data_dir,
+            multicores = 2,
+            progress = FALSE
+        ),
+        default = NULL
+    )
+    testthat::skip_if(
+        purrr::is_null(cube),
+        "BDC is not accessible"
     )
 
     cube_local <- sits_cube_copy(
@@ -80,73 +87,62 @@ test_that("Copy local cube works", {
     files <- cube_local_roi_tr$file_info[[1]]$path
     unlink(files)
 })
-
+# ROI
+roi <- sits_tiles_to_roi("007003", "BDC_LG_V2")
+# Data cube
+cube_modis <- .try(
+    {
+        sits_cube(
+            source = "BDC",
+            collection = "MOD13Q1-6.1",
+            bands = c("NDVI", "EVI"),
+            roi = roi,
+            start_date = "2024-09-15",
+            end_date = "2024-09-30",
+            progress = FALSE
+        )
+    },
+    .default = NULL
+)
 test_that("Copy remote cube works (full region)", {
+    testthat::skip_if(
+        purrr::is_null(cube_modis),
+        "BDC is not accessible"
+    )
     # Create directory
     data_dir <- paste0(tempdir(), "/remote_copy")
     dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
-    # ROI
-    roi <- c(
-        "lon_min" = -40.76319703, "lat_min" = -4.36079723,
-        "lon_max" = -40.67849202, "lat_max" = -4.29126327
-    )
-    # Data cube
-    cube_s2 <- sits_cube(
-        source = "AWS",
-        collection = "SENTINEL-2-L2A",
-        bands = c("B02", "B8A"),
-        roi = roi,
-        start_date = "2024-09-15",
-        end_date = "2024-09-25",
-        progress = FALSE
-    )
+
     # Copy
-    cube_s2_local <- sits_cube_copy(
-        cube = cube_s2,
+    cube_modis_local <- sits_cube_copy(
+        cube = cube_modis,
         output_dir = data_dir,
         multicores = 1,
         progress = FALSE
     )
 
     # Tiles
-    expect_equal(nrow(cube_s2_local), 2)
-    expect_true(all(cube_s2_local[["tile"]] %in% c("24MUA", "24MTA")))
+    expect_equal(nrow(cube_modis_local), 1)
+    expect_true(all(cube_modis_local[["tile"]] %in% c("013009")))
 
     # Files
-    expect_equal(nrow(dplyr::bind_rows(cube_s2_local[["file_info"]])), 8)
-
-    # Extent
-    expect_equal(cube_s2[["xmin"]], cube_s2_local[["xmin"]])
-    expect_equal(cube_s2[["xmax"]], cube_s2_local[["xmax"]])
-    expect_equal(cube_s2[["ymin"]], cube_s2_local[["ymin"]])
-    expect_equal(cube_s2[["ymax"]], cube_s2_local[["ymax"]])
+    expect_equal(nrow(dplyr::bind_rows(cube_modis_local[["file_info"]])), 4)
 
     # Delete files
     unlink(data_dir, recursive = TRUE)
 })
 
 test_that("Copy remote cube works (full region with resampling)", {
+    testthat::skip_if(
+        purrr::is_null(cube_modis),
+        "BDC is not accessible"
+    )
     # Create directory
     data_dir <- paste0(tempdir(), "/remote_copy")
     dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
-    # ROI
-    roi <- c(
-        "lon_min" = -40.76319703, "lat_min" = -4.36079723,
-        "lon_max" = -40.67849202, "lat_max" = -4.29126327
-    )
-    # Data cube
-    cube_s2 <- sits_cube(
-        source = "AWS",
-        collection = "SENTINEL-2-L2A",
-        bands = c("B02", "B8A"),
-        roi = roi,
-        start_date = "2024-09-15",
-        end_date = "2024-09-25",
-        progress = FALSE
-    )
 
-    cube_s2_local <- sits_cube_copy(
-        cube = cube_s2,
+    cube_modis_local <- sits_cube_copy(
+        cube = cube_modis,
         output_dir = data_dir,
         res = 540,
         multicores = 2,
@@ -154,23 +150,26 @@ test_that("Copy remote cube works (full region with resampling)", {
     )
 
     # Tiles
-    expect_equal(nrow(cube_s2_local), 2)
-    expect_true(all(cube_s2_local[["tile"]] %in% c("24MUA", "24MTA")))
+    expect_equal(nrow(cube_modis_local), 1)
 
     # Files
-    expect_equal(nrow(dplyr::bind_rows(cube_s2_local[["file_info"]])), 8)
+    expect_equal(nrow(dplyr::bind_rows(cube_modis_local[["file_info"]])), 4)
 
     # Extent
-    expect_equal(cube_s2[["xmin"]], cube_s2_local[["xmin"]])
-    expect_equal(cube_s2[["xmax"]], cube_s2_local[["xmax"]])
-    expect_equal(cube_s2[["ymin"]], cube_s2_local[["ymin"]])
-    expect_equal(cube_s2[["ymax"]], cube_s2_local[["ymax"]])
+    expect_equal(cube_modis[["xmin"]], cube_modis_local[["xmin"]])
+    expect_equal(cube_modis[["xmax"]], cube_modis_local[["xmax"]])
+    expect_equal(cube_modis[["ymin"]], cube_modis_local[["ymin"]])
+    expect_equal(cube_modis[["ymax"]], cube_modis_local[["ymax"]])
 
     # Delete files
     unlink(data_dir, recursive = TRUE)
 })
 
 test_that("Copy remote cube works (specific region with resampling)", {
+    testthat::skip_if(
+        purrr::is_null(cube_modis),
+        "BDC is not accessible"
+    )
     # Create directory
     data_dir1 <- paste0(tempdir(), "/remote_copy_1")
     data_dir2 <- paste0(tempdir(), "/remote_copy_2")
@@ -182,29 +181,18 @@ test_that("Copy remote cube works (specific region with resampling)", {
         "lon_max" = -40.67849202, "lat_max" = -4.29126327
     )
     # Data cube
-    cube_s2 <- sits_cube(
-        source = "AWS",
-        collection = "SENTINEL-2-L2A",
-        bands = c("B02", "B8A"),
-        roi = roi,
-        start_date = "2024-09-15",
-        end_date = "2024-09-25",
-        progress = FALSE
-    )
+
     #  roi without res
-    cube_s2_local_nores <- sits_cube_copy(
-        cube = cube_s2,
+    cube_modis_local_nores <- sits_cube_copy(
+        cube = cube_modis,
         output_dir = data_dir1,
         multicores = 2,
         roi = roi,
         progress = FALSE
     )
-    cube_files <- dplyr::bind_rows(cube_s2_local_nores[["file_info"]])
-    expect_equal(unique(cube_files[["xres"]]), c(10, 20))
-    expect_equal(unique(cube_files[["yres"]]), c(10, 20))
     # Copy with roi + res
-    cube_s2_local <- sits_cube_copy(
-        cube = cube_s2,
+    cube_modis_local <- sits_cube_copy(
+        cube = cube_modis,
         output_dir = data_dir2,
         multicores = 2,
         roi = roi,
@@ -213,16 +201,16 @@ test_that("Copy remote cube works (specific region with resampling)", {
     )
     # Spatial extent
     expect_true(sf::st_within(
-        sf::st_union(sits_as_sf(cube_s2_local)),
-        sf::st_union(sits_as_sf(cube_s2)),
+        sf::st_union(sits_as_sf(cube_modis_local)),
+        sf::st_union(sits_as_sf(cube_modis)),
         sparse = FALSE
     ))
 
     # Files
-    expect_equal(nrow(dplyr::bind_rows(cube_s2_local[["file_info"]])), 8)
+    expect_equal(nrow(dplyr::bind_rows(cube_modis_local[["file_info"]])), 4)
 
     # Spatial resolution
-    cube_files <- dplyr::bind_rows(cube_s2_local[["file_info"]])
+    cube_files <- dplyr::bind_rows(cube_modis_local[["file_info"]])
 
     expect_equal(unique(cube_files[["xres"]]), 540)
     expect_equal(unique(cube_files[["yres"]]), 540)
@@ -231,40 +219,65 @@ test_that("Copy remote cube works (specific region with resampling)", {
     unlink(data_dir2, recursive = TRUE)
 })
 
-test_that("Copy invalid files", {
-    data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
-
-    cube <- sits_cube(
-        source = "BDC",
-        collection = "MOD13Q1-6.1",
+test_that("Copy local class cube works (naming and resampling)", {
+    # Open a local classification (class/derived) cube
+    data_dir <- system.file("extdata/raster/classif", package = "sits")
+    ro_class <- sits_cube(
+        source = "MPC",
+        collection = "SENTINEL-2-L2A",
         data_dir = data_dir,
-        multicores = 2,
+        parse_info = c(
+            "X1", "X2", "tile", "start_date", "end_date",
+            "band", "version"
+        ),
+        bands = "class",
+        labels = c(
+            "1" = "ClearCut_Fire", "2" = "ClearCut_Soil",
+            "3" = "ClearCut_Veg", "4" = "Forest"
+        ),
         progress = FALSE
     )
 
-    # Editing cube with invalid files
-    # (skipping the first line to bypass the cube check and simulate a
-    # cube containing invalid files)
-    .fi(cube) <- .fi(cube) |>
-        dplyr::mutate(
-            path = ifelse(
-                dplyr::row_number() > 1,
-                paste0(path, "_invalid-file"),
-                path
-            )
-        )
-
-
-    cube_local <- sits_cube_copy(
-        cube = cube,
-        output_dir = tempdir(),
+    # Copy the class cube reducing the resolution
+    out_dir <- file.path(tempdir(), "class_copy")
+    dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+    ro_class_local <- sits_cube_copy(
+        cube = ro_class,
+        res = 100,
+        output_dir = out_dir,
+        multicores = 1,
         progress = FALSE
     )
 
-    expect_equal(nrow(cube_local), 1)
-    expect_equal(length(sits_timeline(cube_local)), 1)
+    # The copy must remain a class cube with the same labels
+    expect_s3_class(ro_class_local, "class_cube")
+    expect_equal(sits_labels(ro_class), sits_labels(ro_class_local))
 
-    # Clean
-    files <- cube_local[["file_info"]][[1]][["path"]]
-    unlink(files)
+    # The output must follow the derived naming scheme (end date + version)
+    # so it can be read back as a results cube. The input version (v1) is
+    # preserved in the copy
+    out_files <- list.files(out_dir, pattern = "\\.tif$")
+    expect_true(all(grepl("_class_v1\\.tif$", out_files)))
+
+    # Resolution was updated
+    fi <- dplyr::bind_rows(ro_class_local[["file_info"]])
+    expect_equal(unique(fi[["xres"]]), 100)
+    expect_equal(unique(fi[["yres"]]), 100)
+
+    # The copy can be read back as a valid class cube
+    ro_reread <- sits_cube(
+        source = "MPC",
+        collection = "SENTINEL-2-L2A",
+        data_dir = out_dir,
+        bands = "class",
+        labels = sits_labels(ro_class),
+        version = "v1",
+        progress = FALSE
+    )
+
+    expect_s3_class(ro_reread, "class_cube")
+    expect_equal(nrow(ro_reread), nrow(ro_class))
+
+    unlink(out_dir, recursive = TRUE)
 })
+

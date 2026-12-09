@@ -21,10 +21,13 @@
 #' }
 #'
 #'
-#' @param source       Data source: one of \code{"AWS"}, \code{"BDC"},
-#'                     \code{"CDSE"}, \code{"DEAFRICA"}, \code{"DEAUSTRALIA"},
-#'                     \code{"HLS"}, \code{"PLANETSCOPE"}, \code{"MPC"},
-#'                     \code{"SDC"} or \code{"USGS"}.
+#' @param source       Data source: one of \code{"GOOGLE"}, \code{"AWS"},
+#'                     \code{"BDC"}, \code{"CDSE"},
+#'                     \code{"DEAFRICA"}, \code{"DEAUSTRALIA"}, \code{"HLS"},
+#'                     \code{"MPC"}, \code{"SDC"}, \code{"OGH"},
+#'                     \code{"PLANET"}, \code{"TERRASCOPE"}, or
+#'                     \code{"USGS"}. Data shared on HuggingFace are read
+#'                     with \code{\link[sits]{sits_from_hf}}.
 #' @param collection   Image collection in data source.
 #'                     To find out the supported collections,
 #'                     use \code{\link{sits_list_collections}()}).
@@ -128,10 +131,15 @@
 #'         parse_info = c("satellite", "sensor", "tile", "band", "date")
 #'     )
 #' }
+#' @family data cube management
 #' @export
 sits_cube <- function(source, collection, ...) {
     # set caller to show in errors
     .check_set_caller("sits_cube")
+    # data shared on HuggingFace are read with sits_from_hf()
+    .check_that(
+        !.hf_is_source(source), msg = .conf("messages", "sits_cube_hf")
+    )
     # capture elipsis
     dots <- list(...)
     # if "data_dir" parameters is provided, assumes local cube
@@ -176,7 +184,7 @@ sits_cube <- function(source, collection, ...) {
 #' @param source       Data source: one of \code{"AWS"}, \code{"BDC"},
 #'                     \code{"CDSE"}, \code{"DEAFRICA"}, \code{"DEAUSTRALIA"},
 #'                     \code{"HLS"}, \code{"PLANETSCOPE"}, \code{"MPC"},
-#'                     \code{"SDC"} or \code{"USGS"}.
+#'                     \code{"SDC"}, or \code{"USGS"}.
 #' @param collection   Image collection in data source.
 #'                     To find out the supported collections,
 #'                     use \code{\link{sits_list_collections}()}).
@@ -219,11 +227,22 @@ sits_cube <- function(source, collection, ...) {
 #'         collections are supported;}
 #'  \item{ \code{tiles}: A set of tiles defined according to the collection
 #'         tiling grid (e.g, c("20LMR", "20LMP") in MGRS);}
-#'  \item{\code{roi}: Region of interest (see below)}
+#'  \item{\code{roi}: Region of interest (see below);}
+#'  \item{\code{start_date}: Initial date of the temporal query sent to the
+#'         cloud provider. Selection semantics are defined by the provider;}
+#'  \item{\code{end_date}: Final date of the temporal query sent to the
+#'         cloud provider. Returned image intervals may extend beyond this
+#'         date;}
 #' }
 #'
 #' The parameters \code{bands}, \code{start_date}, and \code{end_date} are
-#'  optional for cubes created from cloud providers.
+#' optional for cubes created from cloud providers.
+#'
+#' Each timeline date represents an image period. Temporal filtering follows
+#' the provider's selection rules. Therefore, returned intervals may extend
+#' beyond `start_date` and `end_date`. For example, BDC returns images whose
+#' periods intersect the requested date range, while other providers return
+#' only images whose periods are contained within it.
 #'
 #' Either \code{tiles} or \code{roi} must be informed. The \code{tiles}
 #' should specify a set of valid tiles for the ARD collection.
@@ -236,6 +255,7 @@ sits_cube <- function(source, collection, ...) {
 #' To define a \code{roi} use one of:
 #'  \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -357,7 +377,7 @@ sits_cube <- function(source, collection, ...) {
 #'     )
 #'     s1_cube_open <- sits_cube(
 #'         source = "CDSE",
-#'         collection = "SENTINEL-1-RTC",
+#'         collection = "SENTINEL-1-GRD",
 #'         bands = c("VV", "VH"),
 #'         orbit = "descending",
 #'         roi = roi_sar,
@@ -377,10 +397,23 @@ sits_cube <- function(source, collection, ...) {
 #'             lat_max = -8.70
 #'         )
 #'     )
+#'
+#'     # -- Access to AlphaEarth Foundations annual Satellite Embeddings
+#'     cube <- sits_cube(
+#'         source = "GOOGLE",
+#'         collection = "ALPHAEARTH",
+#'         roi = c(
+#'             lon_min = -47.9,
+#'             lat_min = -15.9,
+#'             lon_max = -47.8,
+#'             lat_max = -15.8
+#'         ),
+#'         start_date = "2021-01-01",
+#'         end_date = "2022-01-01"
+#'     )
 #' }
 #' @export
 #'
-#' @export
 sits_cube.stac_cube <- function(source,
                                 collection, ...,
                                 bands = NULL,
@@ -420,7 +453,7 @@ sits_cube.stac_cube <- function(source,
         collection = collection
     )
     # does the collection need a token for access?
-    .check_source_collection_token(
+    .source_check_token(
         source = source,
         collection = collection
     )

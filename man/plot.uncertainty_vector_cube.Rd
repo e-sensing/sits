@@ -12,6 +12,11 @@
   palette = "RdYlGn",
   rev = TRUE,
   scale = 1,
+  first_quantile = 0.05,
+  last_quantile = 0.95,
+  max_cog_size = 1024L,
+  seg_color = "black",
+  line_width = 0.5,
   legend_position = "inside"
 )
 }
@@ -30,6 +35,16 @@
 
 \item{scale}{Scale to plot map (0.4 to 1.0)}
 
+\item{first_quantile}{First quantile for scaling (default: 0.02)}
+
+\item{last_quantile}{Last quantile for scaling (default: 0.98)}
+
+\item{max_cog_size}{Maximum COG (Cloud Optimized GeoTIFF) size in pixels}
+
+\item{seg_color}{Segment color}
+
+\item{line_width}{Segment line width}
+
 \item{legend_position}{Where to place the legend (default = "inside")}
 }
 \value{
@@ -44,6 +59,7 @@ To see which color palettes are supported, please run cols4all::c4a_gui().
 To define a \code{roi} use one of:
      \itemize{
        \item{A path to a shapefile with polygons;}
+       \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
        \item{A \code{SpatExtent} object from \code{terra} package;}
        \item{A named \code{vector} (\code{"lon_min"},

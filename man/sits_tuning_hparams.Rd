@@ -49,18 +49,25 @@ if (sits_run_examples()) {
         ml_method = sits_tempcnn(),
         params = sits_tuning_hparams(
             optimizer = choice(
-                torch::optim_adamw,
-                torch::optim_adagrad
+                torch::optim_adam,
+                torch::optim_adamw
             ),
             opt_hparams = list(
                 lr = loguniform(10^-2, 10^-4),
                 weight_decay = loguniform(10^-2, 10^-8)
             )
         ),
-        trials = 20,
+        trials = 4,
         multicores = 2,
         progress = FALSE
     )
 }
 
 }
+\seealso{
+Other model training:
+\code{\link[=sits_model_export]{sits_model_export()}},
+\code{\link[=sits_train]{sits_train()}},
+\code{\link[=sits_tuning]{sits_tuning()}}
+}
+\concept{model training}

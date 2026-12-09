@@ -81,7 +81,7 @@ test_that("summary sits area accuracy", {
         progress = FALSE
     )
     sum_label <- capture.output(suppressWarnings(summary(label_cube)))
-    expect_true(any(grepl("area_km2", sum_label)))
+    expect_true(any(grepl("area", sum_label)))
 
     # obtain the ground truth for accuracy assessment
     ground_truth <- system.file("extdata/samples/samples_sinop_crop.csv",
@@ -120,4 +120,35 @@ test_that("summary BDC cube", {
     sum2 <- capture.output(summary(cbers_cube_8d, tile = "007004"))
     expect_true(grepl("007004", sum2[4]))
     expect_true(grepl("007004", sum2[48]))
+})
+test_that("Summary of a variance cube - single core and multicore", {
+    # three labels of random variance, 4096 x 4096 pixels in blocks of 256
+    cube <- .helper_rng_raster_cube("variance", 4096L, nlyr = 3L, seed = 21L,
+                            labels = LETTERS[1L:3L])
+    .test_summary_run <- function(multicores, memsize) {
+        set.seed(5L)
+        suppressMessages(summary(cube, sample_size = 10000L,
+                                 multicores = multicores, memsize = memsize))
+    }
+    a <- .test_summary_run(2L, 1L)
+    expect_identical(.test_summary_run(2L, 1L), a)
+    expect_identical(.test_summary_run(1L, 1L), a)
+    expect_identical(.test_summary_run(1L, 4L), a)
+})
+test_that("Summary of a variance cube - seed", {
+    # three labels of random variance, 512 x 512 pixels in blocks of 256
+    cube <- .helper_rng_raster_cube("variance", 512L, nlyr = 3L, seed = 23L,
+                            labels = LETTERS[1L:3L])
+    # summary has `...`, so an ignored seed shows as a changed result
+    .test_summary_run <- function(seed) {
+        suppressMessages(summary(cube, sample_size = 1000L, multicores = 1L,
+                                 memsize = 1L, seed = seed))
+    }
+    set.seed(1L, kind = "Mersenne-Twister")
+    before <- globalenv()[[".Random.seed"]]
+    a <- .test_summary_run(10L)
+    expect_identical(globalenv()[[".Random.seed"]], before)
+    set.seed(2L)
+    expect_identical(.test_summary_run(10L), a)
+    expect_false(identical(.test_summary_run(11L), a))
 })

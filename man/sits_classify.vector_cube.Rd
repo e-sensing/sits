@@ -9,23 +9,25 @@
   ml_model,
   ...,
   roi = NULL,
-  filter_fn = NULL,
+  exclusion_mask = NULL,
   impute_fn = impute_linear(),
   start_date = NULL,
   end_date = NULL,
   memsize = 8L,
   multicores = 2L,
+  threads = NULL,
   gpu_memory = 4L,
-  batch_size = 2L^gpu_memory,
+  batch_size = 1000 * gpu_memory,
+  block_size = NULL,
   output_dir,
   version = "v1",
-  n_sam_pol = 15L,
+  n_sam_pol = NULL,
   verbose = FALSE,
   progress = TRUE
 )
 }
 \arguments{
-\item{data}{Data cube (tibble of class "raster_cube")}
+\item{data}{Data cube (tibble of class "vector_cube")}
 
 \item{ml_model}{R model trained by \code{\link[sits]{sits_train}}
 (closure of class "sits_model")}
@@ -38,8 +40,9 @@ or a numeric vector in WGS 84 with named XY values
 named lat/long values
 ("lon_min", "lat_min", "lon_max", "lat_max").}
 
-\item{filter_fn}{Smoothing filter to be applied - optional
-(closure containing object of class "function").}
+\item{exclusion_mask}{Areas to be excluded from the classification
+process. It can be defined by a sf object or by a
+shapefile.}
 
 \item{impute_fn}{Imputation function to remove NA.}
 
@@ -55,51 +58,67 @@ named lat/long values
 \item{multicores}{Number of cores to be used for classification
 (integer, min = 1, max = 2048).}
 
+\item{threads}{Number of torch threads in this process
+(integer, or NULL to use the available CPUs).
+Ignored when torch has no OpenMP (macOS).}
+
 \item{gpu_memory}{Memory available in GPU in GB (default = 4)}
 
 \item{batch_size}{Batch size for GPU classification.}
+
+\item{block_size}{Size of the block read and written by each worker.
+An named vector with \code{c(nrows, ncols)}.
+Default is \code{NULL}, which computes an optimal
+block size from \code{memsize}, \code{multicores}
+and the internal block size of the raster files.}
 
 \item{output_dir}{Directory for output file.}
 
 \item{version}{Version of the output.}
 
-\item{n_sam_pol}{Number of time series per segment to be classified
-(integer, min = 10, max = 50).}
+\item{n_sam_pol}{Deprecated. Segment-level classification is no
+longer performed by \code{sits_classify()}.
+Use \code{sits_label_classification()} for
+segment-based labeling.}
 
 \item{verbose}{Logical: print information about processing time?}
 
 \item{progress}{Logical: Show progress bar?}
 }
 \value{
-Vector data cube with probabilities for each class
-                          included in new columns of the tibble.
-                          (tibble of class "probs_vector_cube").
+Probability cube with associated vector support
+                          (tibble of class "vector_cube" + "probs_cube").
+                          Contains pixel-level probabilities and preserves
+                          \code{vector_info} for segment-based labeling.
 }
 \description{
-This function is called when the input is a vector data cube.
-Vector data cubes are produced when closed regions are obtained
-from raster data cubes using
-\code{\link[sits]{sits_segment}}. Classification of a vector
-data cube produces a vector data structure with additional
-columns expressing the class probabilities for each segment.
-Probability cubes for vector data cubes
-are objects of class "probs_vector_cube".
+This function is called when the input is a vector data cube
+(produced by \code{\link[sits]{sits_segment}}).
+It follows the standard raster classification workflow: the temporal
+model is applied to produce pixel-level probabilities, and the
+associated vector support (\code{vector_info}) is preserved in the
+output. The result is a \code{vector_cube + probs_cube}, which can
+then be passed to \code{\link[sits]{sits_label_classification}} for
+segment-based labeling.
+
+Segment-level aggregation is no longer performed by
+\code{sits_classify}. Use \code{sits_label_classification()} to
+aggregate pixel probabilities inside segments and assign classes.
 }
 \note{
 The \code{roi} parameter defines a region of interest. Either:
    \enumerate{
    \item{A path to a shapefile with polygons;}
+   \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
    \item{An \code{sf} object with POLYGON or MULTIPOLYGON geometry;}
+   \item{A \code{SpatExtent} object from \code{terra} package;}
+   \item{A \code{bbox}} object produced by \code{sits_bbox};
    \item{A named XY vector (\code{xmin}, \code{xmax}, \code{ymin},
-        \code{ymax}) in WGS84;}
+        \code{ymax}) in XY coordinates;}
    \item{A name lat/long vector (\code{lon_min}, \code{lon_max},
          \code{lat_min}, \code{lat_max}); }
    }
 
-   Parameter \code{filter_fn} parameter specifies a smoothing filter
-   to be applied to each time series for reducing noise. Currently, options
-   are Savitzky-Golay (see \code{\link[sits]{sits_sgolay}}) and Whittaker
-   (see \code{\link[sits]{sits_whittaker}}) filters.
 
    Parameter \code{impute_fn} defines a 1D function that will be used
    to interpolate NA values in each time series. Currently sits supports
@@ -110,17 +129,22 @@ The \code{roi} parameter defines a region of interest. Either:
    for classification, while \code{multicores}  defines the number of cores
    used for processing. We recommend using as much memory as possible.
 
-   For classifying vector data cubes created by
-   \code{\link[sits]{sits_segment}},
-   \code{n_sam_pol} controls is the number of time series to be
-   classified per segment.
+   Parameter \code{block_size} overrides the block partitioning that
+   \code{sits} computes automatically. It is intended for experienced
+   users. The default \code{NULL} is appropriate in nearly all cases.
 
-   When using a GPU for deep learning, \code{gpu_memory} indicates the
-   memory of the graphics card which is available for processing.
-   The parameter \code{batch_size} defines the size of the matrix
-   (measured in number of rows) which is sent to the GPU for classification.
-   Users can test different values of \code{batch_size} to
-   find out which one best fits their GPU architecture.
+   When using a GPU for deep learning, the parameter \code{batch_size}
+   defines the size of the matrix (measured in number of rows) which is
+   sent to the GPU in each forward pass. This is what bounds the GPU
+   memory used: a data cube block is read and written as a whole, but is
+   sent to the model in slices of \code{batch_size} rows, so that only
+   the activations of one slice are held in the graphics card at a time.
+
+   Do not confuse this parameter with the \code{batch_size} used to
+   train a model, which is much smaller. Values in the order of
+   \code{2^15} are a good starting point; larger values increase
+   throughput at the cost of GPU memory. If the requested value does not
+   fit, \code{sits} splits it and retries, reporting a warning.
 
    It is not possible to have an exact idea of the size of Deep Learning
    models in GPU memory, as the complexity of the model and factors
@@ -143,7 +167,6 @@ The \code{roi} parameter defines a region of interest. Either:
 if (sits_run_examples()) {
     # train a random forest model
     rf_model <- sits_train(samples_modis_ndvi, ml_method = sits_rfor)
-    # Example of classification of a data cube
     # create a data cube from local files
     data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
     cube <- sits_cube(
@@ -162,21 +185,18 @@ if (sits_run_examples()) {
         ),
         output_dir = tempdir()
     )
-    # Create a classified vector cube
+    # Classify: produces vector_cube + probs_cube
     probs_segs <- sits_classify(
         data = segments,
         ml_model = rf_model,
         output_dir = tempdir(),
-        multicores = 4,
-        n_sam_pol = 15,
         version = "segs"
     )
-    # Create a labelled vector cube
+    # Label using segment-based aggregation
     class_segs <- sits_label_classification(
         cube = probs_segs,
+        label_method = "mean",
         output_dir = tempdir(),
-        multicores = 2,
-        memsize = 4,
         version = "segs_classify"
     )
     # plot class_segs

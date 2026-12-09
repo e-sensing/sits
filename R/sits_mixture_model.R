@@ -59,7 +59,7 @@
 #' if (sits_run_examples()) {
 #'     # Create a sentinel-2 cube
 #'     s2_cube <- sits_cube(
-#'         source = "AWS",
+#'         source = "MPC",
 #'         collection = "SENTINEL-2-L2A",
 #'         tiles = "20LKP",
 #'         bands = c("B02", "B03", "B04", "B8A", "B11", "B12", "CLOUD"),
@@ -102,6 +102,7 @@
 #'     )
 #' }
 #'
+#' @family data cube transformation
 #' @export
 sits_mixture_model <- function(data, endmembers, ...) {
     # set caller for error msg
@@ -136,9 +137,9 @@ sits_mixture_model.sits <- function(data, endmembers, ...,
     .check_endmembers_bands(em = em, bands = .samples_bands(data))
     # Fractions to be produced
     out_fracs <- .endmembers_fracs(em = em, include_rmse = rmse_band)
-    # Prepare parallelization
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Create mixture processing function
     mixture_fn <- .mixture_fn_nnls(em = em, rmse = rmse_band)
     # Create groups of samples as jobs
@@ -219,9 +220,9 @@ sits_mixture_model.raster_cube <- function(data, endmembers, ...,
         multicores = multicores
     )
 
-    # Prepare parallelization
-    .parallel_start(workers = multicores, output_dir = output_dir)
-    on.exit(.parallel_stop(), add = TRUE)
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Create mixture processing function
     mixture_fn <- .mixture_fn_nnls(em = em, rmse = rmse_band)
     # Create features as jobs

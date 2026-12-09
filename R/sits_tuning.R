@@ -71,6 +71,8 @@
 #' @param  multicores        Number of cores to process in parallel.
 #' @param  gpu_memory        Memory available in GPU in GB (default = 4)
 #' @param  batch_size        Batch size for GPU classification.
+#' @param  seed              Integer seed for the random numbers. The same seed
+#'                           gives the same result.
 #'
 #' @return
 #' A tibble containing all parameters used to train on each trial
@@ -84,6 +86,7 @@
 #'         ml_method = sits_tempcnn(),
 #'         params = sits_tuning_hparams(
 #'             optimizer = choice(
+#'                 torch::optim_adam,
 #'                 torch::optim_adamw
 #'             ),
 #'             opt_hparams = list(
@@ -94,6 +97,7 @@
 #'         multicores = 2,
 #'         progress = FALSE
 #'     )
+#'
 #'     # obtain best accuracy, kappa and best_lr
 #'     accuracy <- tuned$accuracy[[1]]
 #'     kappa <- tuned$kappa[[1]]
@@ -110,12 +114,14 @@
 #'         multicores = 2,
 #'         progress = FALSE
 #'     )
+#'
 #'     # obtain best accuracy, kappa and best_lr
 #'     rf_accuracy <- rf_tuned$accuracy[[1]]
 #'     rf_kappa <- rf_tuned$kappa[[1]]
 #'     rf_best_num_trees <- rf_tuned$num_trees
 #' }
 #'
+#' @family model training
 #' @export
 sits_tuning <- function(samples,
                         samples_validation = NULL,
@@ -131,6 +137,7 @@ sits_tuning <- function(samples,
                         multicores = 2L,
                         gpu_memory = 4L,
                         batch_size = 2L^gpu_memory,
+                        seed = NULL,
                         progress = FALSE) {
     # set caller to show in errors
     .check_set_caller("sits_tuning")
@@ -172,6 +179,12 @@ sits_tuning <- function(samples,
     .check_int_parameter(multicores, min = 1L, max = 2048L)
     # show progress bar?
     progress <- .message_progress(progress)
+    # load torch before the stream: params may hold `torch::` calls, and the
+    # first one loads torch, whose .onLoad draws
+    .torch_is_functional()
+    # Draw from the stream of this call; each trial gets a substream
+    rng_exit <- .rng_enter(seed)
+    on.exit(rng_exit(), add = TRUE)
     # generate random params
     params_lst <- purrr::map(
         as.list(seq_len(trials)),
@@ -181,13 +194,21 @@ sits_tuning <- function(samples,
     # save batch_size for later use
     sits_env[["batch_size"]] <- batch_size
     # Update multicores
-    if (.torch_gpu_classification() &&
-        "optimizer" %in% ls(environment(ml_method))) {
+    if (.torch_gpu_classification() && .ml_is_torch_method(ml_method)) {
         multicores <- 1L
     }
-    # start processes
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop())
+    # trials that run in this process; workers set their own threads to 1
+    if (.ml_is_torch_method(ml_method)) {
+        old_threads <- .torch_set_threads()
+        on.exit(.torch_set_threads(old_threads), add = TRUE)
+    }
+    # a torch trial always runs in a worker, where torch starts with one
+    # thread, so the result does not depend on `multicores`
+    in_worker <- .ml_is_torch_method(ml_method) &&
+        !.torch_gpu_classification()
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores, force = in_worker)
+    on.exit(.parallel_stop(started), add = TRUE)
     # validate in parallel
     result_lst <- .parallel_map(params_lst, function(params) {
         # Prepare parameters
@@ -268,23 +289,25 @@ sits_tuning <- function(samples,
 #'         ml_method = sits_tempcnn(),
 #'         params = sits_tuning_hparams(
 #'             optimizer = choice(
-#'                 torch::optim_adamw,
-#'                 torch::optim_adagrad
+#'                 torch::optim_adam,
+#'                 torch::optim_adamw
 #'             ),
 #'             opt_hparams = list(
 #'                 lr = loguniform(10^-2, 10^-4),
 #'                 weight_decay = loguniform(10^-2, 10^-8)
 #'             )
 #'         ),
-#'         trials = 20,
+#'         trials = 4,
 #'         multicores = 2,
 #'         progress = FALSE
 #'     )
 #' }
 #'
+#' @family model training
 #' @export
 #'
 sits_tuning_hparams <- function(...) {
+    .check_set_caller("sits_tuning_hparams")
     params <- substitute(list(...), environment())
     params <- as.list(params)[-1L]
     params

@@ -11,7 +11,7 @@
 #' @param x Valid sits tibble (time series or a cube)
 #' @param value New value for the bands
 #'
-#' @returns
+#' @return
 #' A vector with the names of the bands.
 #'
 #' @examples
@@ -37,6 +37,7 @@
 #'     # Set the bands for a SITS cube
 #'     sits_bands(cube) <- "NDVI2"
 #' }
+#' @family metadata
 #' @export
 sits_bands <- function(x) {
     .check_set_caller("sits_bands")
@@ -46,13 +47,14 @@ sits_bands <- function(x) {
 #' @rdname sits_bands
 #' @export
 sits_bands.sits <- function(x) {
+    .check_set_caller("sits_bands_sits")
     setdiff(names(.tibble_time_series(x)), "Index")
 }
 #' @rdname sits_bands
 #' @export
 sits_bands.raster_cube <- function(x) {
     # set caller to show in errors
-    .check_set_caller("sits_bands")
+    .check_set_caller("sits_bands_raster_cube")
     bands_lst <- slider::slide(x, function(tile) {
         bands_tile <- .tile_bands(tile)
         sort(bands_tile)
@@ -85,6 +87,7 @@ sits_bands.default <- function(x) {
     sits_bands(x)
 }
 #' @rdname sits_bands
+#' @family metadata
 #' @export
 `sits_bands<-` <- function(x, value) {
     # set caller to show in errors
@@ -97,6 +100,7 @@ sits_bands.default <- function(x) {
 #' @rdname sits_bands
 #' @export
 `sits_bands<-.sits` <- function(x, value) {
+    .check_set_caller("sits_bands_assign_sits")
     bands <- .samples_bands(x)
     .check_that(length(bands) == length(value))
     .apply(x, col = "time_series", fn = function(x) {
@@ -107,6 +111,7 @@ sits_bands.default <- function(x) {
 #' @rdname sits_bands
 #' @export
 `sits_bands<-.raster_cube` <- function(x, value) {
+    .check_set_caller("sits_bands_assign_cube")
     bands <- .cube_bands(x)
     # precondition
     .check_that(length(bands) == length(value))

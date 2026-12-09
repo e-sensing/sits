@@ -166,21 +166,24 @@
     # return
     koh
 }
-
-#' @title Adjacency matrix
-#' @name .som_adjacency
+#' @title Build the legend of a painted SOM map
+#' @name .som_legend
 #' @keywords internal
 #' @noRd
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @description Pairs each neuron label with its paint color, keeping one
+#'              entry per label. Labels and colors are taken together so that
+#'              they stay aligned even when different labels share the same
+#'              color in the color table.
 #'
-#' @description This function calculates the adjacency matrix for the SOM
+#' @param koh            Kohonen object painted by \code{.som_paint_neurons()}
+#' @return               Tibble with columns \code{label} and \code{color}
 #'
-#' @param som_map        kohonen_map
-#' @return               adjacency matrix with the distances btw neurons.
-#'
-.som_adjacency <- function(som_map) {
-    koh <- som_map$som_properties
-    proxy::as.matrix(proxy::dist(koh$codes$NDVI, method = "dtw"))
+.som_legend <- function(koh) {
+    tibble::tibble(
+        label = koh[["som_properties"]][["neuron_label"]],
+        color = koh[["som_properties"]][["paint_map"]]
+    ) |>
+        dplyr::distinct(.data[["label"]], .keep_all = TRUE)
 }
 #' @title Use SOM to undersample classes with many samples
 #' @name .som_undersample
@@ -199,9 +202,11 @@
 #'
 .som_undersample <- function(samples, classes_under,
                              n_samples_under, multicores) {
-    # for each class, select some of the samples using SOM
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop())
+    # Prepare parallel processing
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
+    # for each class, select some of the samples using SOM;
+    # each class draws from its own substream (see .parallel_map)
     samples_under_new <- .parallel_map(classes_under, function(cls) {
         # select the samples for the class
         samples_cls <- dplyr::filter(samples, .data[["label"]] == cls)
@@ -213,9 +218,9 @@
                 samples_cls,
                 grid_xdim = grid_dim,
                 grid_ydim = grid_dim,
-                distance = "dtw",
-                rlen = 10L,
-                mode = "pbatch"
+                distance = "euclidean",
+                rlen = 50L,
+                mode = "online"
             )
         )
         # select samples on the SOM grid using the neurons

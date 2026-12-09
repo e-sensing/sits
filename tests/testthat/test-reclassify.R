@@ -48,7 +48,7 @@ test_that("One-year, multicores processing reclassify", {
         memsize = 4,
         multicores = 1,
         output_dir = tempdir(),
-        version = "reclass"
+        version = "reclass-test1"
     )
 
     expect_equal(
@@ -73,6 +73,25 @@ test_that("One-year, multicores processing reclassify", {
     expect_equal(vls_prodes2021[2000], 1)
     # ro_class is "Old_Deforestation"
     expect_equal(vls_ro_mask[2000], 3)
+    # a majority vote of the mask pixels moves some class boundaries
+    ro_mode <- sits_reclassify(
+        cube = ro_class, mask = prodes2021,
+        rules = list("Old_Deforestation" = mask %in% c(
+            "d2012", "d2017", "d2018", "d2019", "d2020", "d2021"
+        )),
+        resampling = "mode", memsize = 4, multicores = 1,
+        output_dir = tempdir(), version = "reclass-mode"
+    )
+    vls_ro_mode <- .raster_values_mem(.raster_open_rast(.tile_path(ro_mode)))
+    expect_gt(sum(vls_ro_mode != vls_ro_mask, na.rm = TRUE), 0L)
+    # bilinear creates class codes; min ranks codes, which have no order
+    purrr::walk(c("bilinear", "min"), function(method) {
+        expect_error(sits_reclassify(
+            cube = ro_class, mask = prodes2021,
+            rules = list("A" = mask == "d2012"),
+            resampling = method, output_dir = tempdir()
+        ), "invalid resampling parameter", fixed = TRUE)
+    })
     doc_mode <- Sys.getenv("SITS_DOCUMENTATION_MODE")
     Sys.setenv("SITS_DOCUMENTATION_MODE" = "FALSE")
     expect_message({
@@ -88,7 +107,7 @@ test_that("One-year, multicores processing reclassify", {
             memsize = 4,
             multicores = 2,
             output_dir = tempdir(),
-            version = "reclass"
+            version = "reclass-test1"
         )
     })
     Sys.setenv("SITS_DOCUMENTATION_MODE" = doc_mode)
@@ -129,7 +148,7 @@ test_that("One-year, reclassify different rules", {
             Cerrado = mask %in% c("Pasture", "Cerrado")
         ),
         output_dir = tempdir(),
-        version = "reclass",
+        version = "reclass-test2",
         multicores = 2,
         memsize = 4
     )
@@ -141,7 +160,7 @@ test_that("One-year, reclassify different rules", {
                 Cerrado = mask %in% c("Pasture", "Cerrado")
             ),
             output_dir = tempdir(),
-            version = "reclass",
+            version = "reclass-test2",
             multicores = 2,
             memsize = 4
         )
@@ -159,7 +178,7 @@ test_that("One-year, reclassify different rules", {
             CerradoNew = mask %in% c("Pasture", "Cerrado")
         ),
         output_dir = tempdir(),
-        version = "v2",
+        version = "reclass-test2-v2",
         multicores = 2,
         memsize = 4
     )
@@ -233,7 +252,7 @@ test_that("One-year, reclassify class cube from STAC", {
         memsize = 4,
         multicores = 1,
         output_dir = tempdir(),
-        version = "reclass"
+        version = "reclass-test3"
     )
     # check labels
     expect_equal(
@@ -259,4 +278,74 @@ test_that("One-year, reclassify class cube from STAC", {
     expect_equal(vls_prodes2021[1000], 27)
     # ro_class is "Old_Deforestation"
     expect_equal(vls_ro_mask[1000], 101)
+})
+
+test_that("Probs, validates rules, and aggregates probabilities", {
+    rf_model <- sits_train(samples_modis_ndvi, ml_method = sits_rfor)
+
+    data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
+    cube <- sits_cube(
+        source = "BDC",
+        collection = "MOD13Q1-6.1",
+        data_dir = data_dir,
+        progress = FALSE
+    )
+
+    probs_cube <- sits_classify(
+        data = cube,
+        ml_model = rf_model,
+        output_dir = tempdir(),
+        version = paste0("classify_", Sys.getpid()),
+        progress = FALSE
+    )
+
+    # Error: rules must be a named list
+    expect_error(
+        sits_reclassify(
+            cube = probs_cube,
+            rules = list(
+                cube %in% c("Cerrado", "Forest")
+            ),
+            multicores = 1,
+            output_dir = tempdir(),
+            progress = FALSE
+        ),
+        "rules must be named"
+    )
+
+    # Error: output label must be included among selected input labels
+    expect_error(
+        sits_reclassify(
+            cube = probs_cube,
+            rules = list(
+                "Cerrado" = cube %in% c("Forest")
+            ),
+            multicores = 1,
+            output_dir = tempdir(),
+            progress = FALSE
+        ),
+        "label.*will be dropped"
+    )
+
+    # OK
+    probs_natveg <- sits_reclassify(
+        cube = probs_cube,
+        rules = list(
+            "Cerrado" = cube %in% c("Forest", "Cerrado")
+        ),
+        multicores = 1,
+        output_dir = tempdir(),
+        version = "reclass-test4",
+        progress = FALSE
+    )
+
+    expect_s3_class(probs_natveg, "probs_cube")
+    expect_true("Cerrado" %in% sits_labels(probs_natveg))
+    expect_false("Forest" %in% sits_labels(probs_natveg))
+
+    probs_old <- .tile_read_block(probs_cube, "probs", NULL)
+    probs_new <- .tile_read_block(probs_natveg, "probs", NULL)
+
+    # probability sum stays ~1 for a valid pixel after regrouping
+    expect_true(all(abs(rowSums(probs_old) - rowSums(probs_new)) < 1e-03))
 })

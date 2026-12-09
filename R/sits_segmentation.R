@@ -1,7 +1,6 @@
 #' @title Segment an image
 #' @name sits_segment
 #'
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
 #' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
 #' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
@@ -117,9 +116,11 @@
 #'     # label the probability segments
 #'     seg_label <- sits_label_classification(
 #'         cube = seg_probs,
+#'         label_method = "mean",
 #'         output_dir = tempdir()
 #'     )
 #' }
+#' @family OBIA
 #' @export
 sits_segment <- function(cube,
                          seg_fn = sits_snic(),
@@ -186,8 +187,8 @@ sits_segment <- function(cube,
         multicores = multicores
     )
     # Prepare parallel processing
-    .parallel_start(workers = multicores, output_dir = output_dir)
-    on.exit(.parallel_stop(), add = TRUE)
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Segmentation
     # Process each tile sequentially
     segs_cube <- .cube_foreach_tile(cube, function(tile) {
@@ -293,11 +294,13 @@ sits_segment <- function(cube,
 #'     # label the probability segments
 #'     seg_label <- sits_label_classification(
 #'         cube = seg_probs,
+#'         label_method = "mean",
 #'         output_dir = tempdir(),
 #'         version = "snic-demo"
 #'     )
 #'     plot(seg_label)
 #' }
+#' @family OBIA
 #' @export
 sits_slic <- function(data = NULL,
                       step = 30L,
@@ -341,10 +344,12 @@ sits_slic <- function(data = NULL,
         )
         slic <- fn(
             mat = mat, vals = data, step = step, compactness = compactness,
+            adaptive_compactness = FALSE, iter_diagnostics = FALSE,
             clean = TRUE, centers = TRUE, dist_name = dist_fun,
             dist_fun = function() "", avg_fun_fun = function() "",
             avg_fun_name = avg_fun, iter = iter, minarea = minarea,
-            input_centers = matrix(c(0L, 0L), ncol = 2L),
+            # an empty matrix seeds the centers on a regular grid
+            input_centers = matrix(integer(0L), ncol = 2L),
             verbose = as.integer(verbose)
         )
         # Set values and NA value in template raster
@@ -403,6 +408,10 @@ sits_slic <- function(data = NULL,
 #' @param padding       Distance (in pixels) from the image borders within
 #'                      which no seeds are placed.
 #'
+#' @return              A segmentation function (closure) to be passed to
+#'                      \code{\link[sits]{sits_segment}} through its
+#'                      \code{seg_fn} argument.
+#'
 #' @references
 #' "Superpixels and Polygons Using Simple Non-Iterative Clustering",
 #' R. Achanta and S. Süsstrunk, CVPR 2017.
@@ -440,11 +449,13 @@ sits_slic <- function(data = NULL,
 #'     # label the probability segments
 #'     seg_label <- sits_label_classification(
 #'         cube = seg_probs,
+#'         label_method = "mean",
 #'         output_dir = tempdir(),
 #'         version = "snic-demo"
 #'     )
 #'     plot(seg_label)
 #' }
+#' @family OBIA
 #' @export
 sits_snic <- function(data = NULL,
                       grid_seeding = "rectangular",
@@ -487,24 +498,42 @@ sits_snic <- function(data = NULL,
             spacing = spacing,
             padding = padding
         )
-        # use SNIC to produce a one-band segmented raster image
-        seg_img <- snic::snic(
-            x = data,
-            seeds = seeds,
-            compactness = compactness
-        )
-        # permute dimensions of one-band raster image
-        seg_img <- snic::snic_get_seg(seg_img)
-        seg_img <- aperm(seg_img, c(2, 1, 3))
-        dim(seg_img) <- c(img_width * img_height, 1)
+        v_obj <- tryCatch(
+            {
+                # use SNIC to produce a one-band segmented raster image
+                seg_img <- snic::snic(
+                    x = data,
+                    seeds = seeds,
+                    compactness = compactness
+                )
+                # permute dimensions of one-band raster image
+                seg_img <- snic::snic_get_seg(seg_img)
+                seg_img <- aperm(seg_img, c(2, 1, 3))
+                dim(seg_img) <- c(img_width * img_height, 1)
 
-        # extract segments for one-band raster image
-        # Set values and NA value in template raster
-        v_obj <- .raster_set_values(v_temp, seg_img)
-        v_obj <- .raster_set_na(v_obj, -1L)
-        # Extract polygons raster and convert to sf object
-        v_obj <- .raster_extract_polygons(v_obj, dissolve = TRUE)
-        v_obj <- sf::st_as_sf(v_obj)
+                # extract segments for one-band raster image
+                # Set values and NA value in template raster
+                v_obj <- .raster_set_values(v_temp, seg_img)
+                v_obj <- .raster_set_na(v_obj, -1L)
+                # Extract polygons raster and convert to sf object
+                v_obj <- .raster_extract_polygons(v_obj, dissolve = TRUE)
+                v_obj <- sf::st_as_sf(v_obj)
+                v_obj
+            },
+            error = function(e) {
+                snic_err_msg <- "All pixels contain NA values"
+                if (!grepl(snic_err_msg, conditionMessage(e))) {
+                    stop(e)
+                }
+                # Generate empty simple features
+                sf::st_sf(
+                    supercells = integer(),
+                    x = double(),
+                    y = double(),
+                    geometry = sf::st_cast(sf::st_sfc(crs = bbox[["crs"]]), "POLYGON")
+                )
+            }
+        )
         if (nrow(v_obj) == 0L) {
             return(v_obj)
         }

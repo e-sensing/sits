@@ -35,6 +35,9 @@ NULL
 
 #' @title Get source cloud provider for a tile
 #' @noRd
+#' @description Collections shared on HuggingFace that are not registered in
+#' the session (e.g., cubes restored using \code{readRDS()}) are registered
+#' when the source of their tiles is first read.
 #' @param tile A tile.
 #' @return Source cloud provider
 .tile_source <- function(tile) {
@@ -43,7 +46,14 @@ NULL
 #' @export
 .tile_source.raster_cube <- function(tile) {
     tile <- .tile(tile)
-    .as_chr(tile[["source"]])
+    source <- .as_chr(tile[["source"]])
+    # collections shared on HuggingFace are registered when first used
+    # (e.g., cubes restored in a new session)
+    if (.hf_is_source(source)) {
+        .hf_source_register(source, .tile_collection(tile))
+    }
+    # return!
+    source
 }
 #' @export
 .tile_source.default <- function(tile) {
@@ -154,6 +164,39 @@ NULL
         tibble::as_tibble() |>
         .cube_find_class() |>
         .tile_size()
+}
+#' @title Compute effective tile size after ROI intersection
+#' @noRd
+#' @param tile  A single tile (raster_cube row).
+#' @param roi   Optional sf object (region of interest). If NULL, returns the
+#'              full tile dimensions, identical to \code{.tile_size()}.
+#' @return A list(ncols = <int>, nrows = <int>) in pixel units.
+.tile_effective_size <- function(tile, roi = NULL) {
+    if (!.has(roi)) {
+        return(.tile_size(tile))
+    }
+    tile <- .tile(tile)
+    tile_bbox <- .tile_bbox(tile)
+    roi_bbox <- .bbox(roi, as_crs = .crs(tile_bbox))
+    eff_bbox <- .bbox_intersection(tile_bbox, roi_bbox)
+    # If there is no overlap, fall back to full tile size
+    if (!.has(eff_bbox)) {
+        return(.tile_size(tile))
+    }
+    # use terra to calculate the new bbox
+    rast <- .raster_new_rast(
+        xmin = .xmin(eff_bbox),
+        xmax = .xmax(eff_bbox),
+        ymin = .ymin(eff_bbox),
+        ymax = .ymax(eff_bbox),
+        nlayers = 1,
+        crs = .tile_crs(tile),
+        xres = .tile_xres(tile),
+        yres = .tile_yres(tile)
+    )
+    eff_ncols <- .raster_ncols(rast)
+    eff_nrows <- .raster_nrows(rast)
+    list(ncols = eff_ncols, nrows = eff_nrows)
 }
 #' @title Get X resolution
 #' @noRd
@@ -590,15 +633,6 @@ NULL
     .fi(tile) <- .fi_rename_bands(.fi(tile), rename = rename)
     tile
 }
-#' @title Get sorted unique bands from base_info.
-#' @name .tile_base_bands
-#' @keywords internal
-#' @noRd
-#' @param tile A tile.
-#' @return names of base bands in the tile
-.tile_base_bands <- function(tile) {
-    tile[["base_info"]][[1L]]
-}
 #'
 #' @title Get a band definition from config.
 #' @name .tile_band_conf
@@ -630,6 +664,18 @@ NULL
         # use default band configuration for data type
         band_conf <- .conf("default_values", data_type)
     }
+    band_conf
+}
+#' @export
+.tile_band_conf.embeddings_cube <- function(tile, band) {
+    .check_set_caller(".tile_band_conf_embeddings_cube")
+    # a band added to the cube, as a texture, is not an embedding
+    regex <- paste0("^", .conf("embedding_band_prefix"), "[0-9]+$")
+    if (!grepl(regex, band[[1L]])) {
+        return(NextMethod())
+    }
+    band_conf <- .conf("embedding_values", "INT2S")
+    .check_that(.has(band_conf))
     band_conf
 }
 #' @export
@@ -880,6 +926,102 @@ NULL
     class(tile)[[1L]]
 }
 #'
+#' @title Scale band values (for reading data ONLY)
+#' @name .tile_scale
+#' @keywords internal
+#' @noRd
+#'
+#' @param tile   A tile.
+#' @param band   Band name.
+#' @param values Raw values (matrix/vector) read from the band.
+#'
+#' @return scaled values
+.tile_scale <- function(tile, band, values) {
+    UseMethod(".tile_scale", tile)
+}
+#' @export
+.tile_scale.default <- function(tile, band, values) {
+    # Get band configuration
+    band_conf <- .tile_band_conf(tile = tile, band = band)
+
+    # Get scale factor
+    scale <- .scale(band_conf)
+
+    # Scale values
+    if (.has(scale) && scale != 1.0) {
+        values <- values * scale
+    }
+
+    # Get offset
+    offset <- .offset(band_conf)
+
+    # Add offset
+    if (.has(offset) && offset != 0.0) {
+        values <- values + offset
+    }
+
+    # Return!
+    values
+}
+#' @export
+.tile_scale.alphaearth_cube <- function(tile, band, values) {
+    # De-quantize AlphaEarth satellite embeddings
+    ((values / 127.5) ^ 2) * sign(values)
+}
+
+
+#' @title Unscale band values (for reading data ONLY)
+#' @name .tile_unscale
+#' @keywords internal
+#' @noRd
+#'
+#' @param tile   A tile.
+#' @param band   Band name.
+#' @param values Raw values (matrix/vector) read from the band.
+#'
+#' @return Unscaled values
+.tile_unscale <- function(tile, band, values, ...) {
+    UseMethod(".tile_unscale", tile)
+}
+#' @export
+.tile_unscale.derived_cube <- function(tile, band, values, ..., derived_class) {
+    # Get band configuration
+    band_conf <- .conf_derived_band(
+        derived_class = derived_class, band = band
+    )
+
+    # Get offset
+    offset <- .offset(band_conf)
+
+    # Add offset
+    if (.has(offset) && offset != 0.0) {
+        values <- values - offset
+    }
+
+    # Get scale factor
+    scale <- .scale(band_conf)
+
+    # Scale values
+    if (.has(scale) && scale != 1.0) {
+        values <- values / scale
+    }
+
+    # Get min value
+    min_value <- .min_value(band_conf)
+    # Get max value
+    max_value <- .max_value(band_conf)
+
+    # Adjust min and max values
+    if (.has(min_value) && .has(max_value)) {
+        values[values < min_value] <- min_value
+        values[values > max_value] <- max_value
+    }
+
+    # Return!
+    values
+}
+
+#'
 #' @title Read and preprocess a block of band values from
 #' file_info rasters.
 #' @name .tile_read_block
@@ -929,22 +1071,21 @@ NULL
     if (.has(max_value)) {
         values[values > max_value] <- NA
     }
-    scale <- .scale(band_conf)
-    if (.has(scale) && scale != 1.0) {
-        values <- values * scale
-    }
-    offset <- .offset(band_conf)
-    if (.has(offset) && offset != 0.0) {
-        values <- values + offset
-    }
-    #
+
+    # Scale values
+    values <- .tile_scale(
+        tile = tile,
+        band = band,
+        values = values
+    )
+
     # Log here
-    #
     .debug_log(
         event = "end_block_data_process",
         key = "band",
         value = band
     )
+
     # Return values
     values
 }
@@ -969,14 +1110,12 @@ NULL
     if (.has(max_value)) {
         values[values > max_value] <- max_value
     }
-    scale <- .scale(band_conf)
-    if (.has(scale) && scale != 1.0) {
-        values <- values * scale
-    }
-    offset <- .offset(band_conf)
-    if (.has(offset) && offset != 0.0) {
-        values <- values + offset
-    }
+    # scale values
+    values <- .tile_scale(
+        tile = tile,
+        band = band,
+        values = values
+    )
     # Return values
     values
 }
@@ -1301,10 +1440,12 @@ NULL
 #' @param block_files  files that host the blocks
 #' @param multicores  number of parallel processes
 #' @param update_bbox should bbox be updated?
+#' @param keep_blocks  keep the block files? The caller removes them
 #' @return a new tile with files written
 .tile_derived_merge_blocks <- function(file, band, labels, base_tile,
                                        derived_class, block_files, multicores,
-                                       update_bbox = FALSE) {
+                                       update_bbox = FALSE,
+                                       keep_blocks = FALSE) {
     # set caller to show in errors
     .check_set_caller(".tile_derived_merge_blocks")
     if (derived_class %in% c("probs_cube", "variance_cube")) {
@@ -1340,7 +1481,9 @@ NULL
         update_bbox = update_bbox
     )
     # If all goes well, delete block files
-    unlink(block_files)
+    if (!keep_blocks) {
+        unlink(block_files)
+    }
     # Return derived tile
     tile
 }
@@ -1364,8 +1507,11 @@ NULL
     vec_segments <- .map_dfr(block_files, .vector_read_vec)
     # Define an unique ID
     vec_segments[["pol_id"]] <- seq_len(nrow(vec_segments))
+    vec_segments <- sf::st_as_sf(vec_segments)
     # Write all segments
-    .vector_write_vec(v_obj = vec_segments, file_path = out_file)
+    suppressWarnings(
+        .vector_write_vec(v_obj = vec_segments, file_path = out_file)
+    )
     # Create tile based on template
     tile <- .tile_segments_from_file(
         file = out_file,
@@ -1404,18 +1550,23 @@ NULL
     # read the files with terra
     rast <- .raster_open_rast(tile_file)
     # get area by pixels
-    if (!tile_crs_equal_area && tile_crs_unit == "metre") {
+    if (tile_crs_equal_area && tile_crs_unit == "metre") {
         # get a frequency of values
         class_areas <- .raster_freq(rast) |>
             dplyr::select(-dplyr::all_of("layer"))
-        # transform to km^2
+        # transform to hectares
         cell_size <- .tile_xres(tile) * .tile_yres(tile)
-        class_areas[["area"]] <- (class_areas[["count"]] * cell_size) / 1000000L
+        class_areas[["area"]] <- (class_areas[["count"]] * cell_size) / 10000L
     } else {
         # get pixels by class
         class_count <- .raster_freq(rast)
-        # get area by class in km^2
-        class_areas <- .raster_area(rast = rast, unit = "km", byValue = TRUE)
+        # get area by class in hectares
+        class_areas <- .raster_area(
+            rast = rast,
+            unit = "ha",
+            byValue = TRUE,
+            transform = FALSE
+        )
         # Merge area and pixel count
         class_areas <- dplyr::full_join(class_count, class_areas, by = "value") |>
             dplyr::select(-dplyr::all_of(c("layer.x", "layer.y")))
@@ -1433,29 +1584,34 @@ NULL
     )
     # join the labels with the areas
     sum_areas <- dplyr::full_join(df1, class_areas, by = "value")
-    sum_areas <- dplyr::mutate(sum_areas,
-                               area = signif(.data[["area"]], 2L),
-                               .keep = "unused"
-    )
     # replace na
     sum_clean <- sum_areas |>
         tidyr::replace_na(list(count = 0L, area = 0.0))
-
+    # return
     sum_clean
 }
 #' @export
 .tile_area_freq.class_vector_cube <- function(tile) {
-    # Open segments
+    # Read segment polygons
     segments <- .segments_read_vec(tile)
+    # Extract class index per segment from classification raster
+    class_rast <- .raster_open_rast(.tile_path(tile))
+    extracted <- .raster_extract(
+        rast = class_rast,
+        xy = .raster_open_vect(segments),
+        fun = "max"
+    )
+    # Map class indices to label names
+    labels <- .tile_labels(tile)
+    segments[["class"]] <- labels[as.character(extracted[[2]])]
+    # Compute area per segment and summarise by class
     segments[["area"]] <- sf::st_area(segments)
     segments <- sf::st_drop_geometry(segments)
     segments <- units::drop_units(segments)
-    # Retrieve the area
     freq <- segments |>
-        dplyr::group_by(class) |>
+        dplyr::group_by(.data[["class"]]) |>
         dplyr::summarise(area = sum(.data[["area"]])) |>
-        dplyr::select(c(dplyr::all_of("area"), dplyr::all_of("class")))
-    # Return frequencies
+        dplyr::select(dplyr::all_of(c("area", "class")))
     freq
 }
 #' @export
@@ -1487,30 +1643,6 @@ NULL
     .check_set_caller(".tile_extract")
     # Create a stack object
     rast <- .raster_open_rast(.tile_paths(tile = tile, bands = band))
-    # Extract the values
-    values <- .raster_extract(rast, xy)
-    # Is the data valid?
-    .check_that(nrow(values) == nrow(xy))
-    # Return values
-    values
-}
-#' @title Given a tile and a based band, return a values for chosen location
-#' @name .tile_base_extract
-#' @noRd
-#' @keywords internal
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#'
-#' @description Given a data cube, retrieve the time series of XY locations
-#'
-#' @param tile        Metadata about a data cube (one tile)
-#' @param band        Name of the band to the retrieved
-#' @param xy          Matrix with XY location
-#'
-#' @return Numeric matrix with raster values for each coordinate.
-#'
-.tile_base_extract <- function(tile, band, xy) {
-    # Create a stack object
-    rast <- .raster_open_rast(.tile_base_path(tile = tile, band = band))
     # Extract the values
     values <- .raster_extract(rast, xy)
     # Is the data valid?
@@ -1553,63 +1685,6 @@ NULL
     # Return values
     as.matrix(values)
 }
-#' @title Given a tile and a band, return a set of values for segments ready to
-#' be used
-#' @name .tile_extract_segments
-#' @noRd
-#' @keywords internal
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#'
-#' @description Given a tile and a band, return a set of values for segments
-#' ready to be used (e.g., scale transformation, offset, and so on).
-#'
-#' @param tile        Metadata about a data cube (one tile)
-#' @param band        Name of the band to the retrieved
-#' @param chunk       Chunk from where segments data will be extracted
-#' @param impute_fn  Imputation function to remove NA
-#'
-#' @return Data.frame with values per polygon.
-.tile_read_segments <- function(tile, band, chunk, impute_fn) {
-    values <- .tile_extract_segments(
-        tile = tile,
-        band = band,
-        chunk = chunk
-    )
-    pol_id <- values[, "pol_id"]
-    values <- values[, -1L:0L]
-    # Correct missing, minimum, and maximum values and
-    # apply scale and offset.
-    band_conf <- .tile_band_conf(
-        tile = tile,
-        band = band
-    )
-    miss_value <- .miss_value(band_conf)
-    if (.has(miss_value)) {
-        values[values == miss_value] <- NA
-    }
-    min_value <- .min_value(band_conf)
-    if (.has(min_value)) {
-        values[values < min_value] <- NA
-    }
-    max_value <- .max_value(band_conf)
-    if (.has(max_value)) {
-        values[values > max_value] <- NA
-    }
-    scale <- .scale(band_conf)
-    if (.has(scale) && scale != 1.0) {
-        values <- values * scale
-    }
-    offset <- .offset(band_conf)
-    if (.has(offset) && offset != 0.0) {
-        values <- values + offset
-    }
-    # are there NA values? interpolate them
-    if (anyNA(values)) {
-        values <- impute_fn(values)
-    }
-    # Returning extracted time series
-    list(pol_id, c(t(unname(values))))
-}
 #' @title Check if tile contains cloud band
 #' @keywords internal
 #' @noRd
@@ -1648,6 +1723,45 @@ NULL
 #' @return end time for classification
 #'
 .tile_classif_end <- function(tile, start_time, verbose) {
+    end_time <- Sys.time()
+    if (verbose) {
+        message("Tile '", tile[["tile"]], "' finished at ", end_time)
+        message(
+            "Elapsed time of ",
+            format(round(end_time - start_time, digits = 2L))
+        )
+        message("")
+    }
+}
+#' @title Measure encode time start
+#' @name .tile_encode_start
+#' @keywords internal
+#' @noRd
+#' @param tile input tile
+#' @param verbose     TRUE/FALSE
+#' @return start time for encoding
+#'
+.tile_encode_start <- function(tile, verbose) {
+    start_time <- Sys.time()
+    if (verbose) {
+        message(
+            "Starting encoding of tile '",
+            tile[["tile"]], "' at ", start_time
+        )
+    }
+    start_time
+}
+#' @title Measure encode time
+#' @name .tile_encode_end
+#' @keywords internal
+#' @noRd
+#' @param tile input tile
+#' @param start_time  starting time for encoding
+#' @param verbose     TRUE/FALSE
+#'
+#' @return end time for encoding
+#'
+.tile_encode_end <- function(tile, start_time, verbose) {
     end_time <- Sys.time()
     if (verbose) {
         message("Tile '", tile[["tile"]], "' finished at ", end_time)

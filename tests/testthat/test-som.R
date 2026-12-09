@@ -1,4 +1,5 @@
 test_that("Creating clustering using Self-organizing Maps", {
+    expect_equal(formals(sits_som_map)[["distance"]], "euclidean")
     set.seed(2903)
 
     doc_mode <- Sys.getenv("SITS_DOCUMENTATION_MODE")
@@ -36,12 +37,18 @@ test_that("Creating clustering using Self-organizing Maps", {
 
     doc_mode <- Sys.getenv("SITS_DOCUMENTATION_MODE")
     Sys.setenv("SITS_DOCUMENTATION_MODE" = "FALSE")
-    expect_warning(som_map <- sits_som_map(
-        samples_modis_ndvi,
-        grid_xdim = 4,
-        grid_ydim = 4,
-        distance  = "dtw"
-    ))
+    expect_warning(
+        expect_warning(
+            som_map <- sits_som_map(
+                samples_modis_ndvi,
+                grid_xdim = 4,
+                grid_ydim = 4,
+                distance  = "dtw"
+            ),
+            regexp = "deprecated"
+        ),
+        regexp = "recommended"
+    )
     Sys.setenv("SITS_DOCUMENTATION_MODE" = doc_mode)
 
     expect_true(all(colnames(som_map$labelled_neurons) %in%
@@ -63,4 +70,32 @@ test_that("Creating clustering using Self-organizing Maps", {
     n_pasture_1 <- sum1[3,2]
     expect_true(n_pasture[["count"]] == n_pasture_1[["count"]])
 
+})
+test_that("SOM map legend keeps labels aligned with colors", {
+    # "Cotton" and "Fallow_Cotton" share the same default color,
+    # which used to shift the labels of the SOM map legend
+    koh <- list(
+        som_properties = list(
+            neuron_label = c(
+                "Cotton", "Fallow_Cotton", "Dunes",
+                "Cotton", "Dunes", "Fallow_Cotton"
+            )
+        )
+    )
+    koh <- .som_paint_neurons(koh)
+    leg <- .som_legend(koh)
+
+    expect_equal(leg[["label"]], c("Cotton", "Fallow_Cotton", "Dunes"))
+    neuron_colors <- stats::setNames(
+        koh[["som_properties"]][["paint_map"]],
+        koh[["som_properties"]][["neuron_label"]]
+    )
+    expect_equal(leg[["color"]], unname(neuron_colors[leg[["label"]]]))
+    expect_equal(leg[["color"]][[1L]], leg[["color"]][[2L]])
+    expect_false(leg[["color"]][[3L]] == leg[["color"]][[1L]])
+
+    # "Millet_Cotton" has its own color, distinct from "Fallow_Cotton"
+    cotton_colors <- .colors_get(c("Fallow_Cotton", "Millet_Cotton"))
+    expect_false(cotton_colors[["Fallow_Cotton"]] ==
+        cotton_colors[["Millet_Cotton"]])
 })

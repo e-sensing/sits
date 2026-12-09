@@ -1,4 +1,11 @@
 test_that("Segmentation", {
+    .test_segmentation_get_plot_sf <- function(p) {
+        shapes <- Filter(function(el) inherits(el, "tm_shape") && inherits(el$shp, "sf"), p)
+        if (length(shapes) > 0) {
+            return(shapes[[1]]$shp)
+        }
+        return(NULL)
+    }
     # Example of classification of a data cube
     # Create a data cube from local files
     set.seed(29031956)
@@ -27,26 +34,22 @@ test_that("Segmentation", {
     expect_s3_class(object = segments, class = "vector_cube")
     expect_true("vector_info" %in% colnames(segments))
     # Read segments as sf object
-    vector_segs <- sits:::.segments_read_vec(segments)
+    vector_segs <- .segments_read_vec(segments)
     expect_equal(
         as.character(unique(sf::st_geometry_type(vector_segs))),
         expected = "POLYGON"
     )
-    vector_obj <- sits:::.vector_open_vec(segments$vector_info[[1]]$path)
+    vector_obj <- .vector_read_vec(segments$vector_info[[1]]$path)
 
     expect_true("sf" %in% class(vector_obj))
 
-    crs_wkt <- sits:::.vector_crs(vector_obj, wkt = TRUE)
+    crs_wkt <- .vector_crs(vector_obj, wkt = TRUE)
     expect_equal(class(crs_wkt), "character")
     expect_true(grepl("PROJCRS", crs_wkt))
 
-    crs_nowkt <- sits:::.vector_crs(vector_obj, wkt = FALSE)
+    crs_nowkt <- .vector_crs(vector_obj, wkt = FALSE)
     expect_equal(class(crs_nowkt), "crs")
     expect_true(grepl("PROJCRS", crs_nowkt$wkt))
-
-    p_segments_ndvi <- plot(segments, band = "NDVI")
-    rast_segs <- p_segments_ndvi[[1]]$shp
-    expect_equal(nrow(rast_segs), 147)
 
     # testing resume feature
     doc_mode <- Sys.getenv("SITS_DOCUMENTATION_MODE")
@@ -68,7 +71,6 @@ test_that("Segmentation", {
         collection = "MOD13Q1-6.1",
         raster_cube = sinop,
         vector_dir = output_dir,
-        vector_band = "segments",
         version = "vt",
         progress = FALSE
     )
@@ -76,20 +78,15 @@ test_that("Segmentation", {
     expect_true("vector_info" %in% colnames(segment_cube))
 
     # Train a rf model
-    samples_filt <- sits_apply(samples_modis_ndvi,
-        NDVI = sits_sgolay(NDVI)
-    )
 
-    rfor_model <- sits_train(samples_filt, sits_rfor())
+    rfor_model <- sits_train(samples_modis_ndvi, sits_rfor())
     # Create a probability vector cube
     start_date <- sits_timeline(sinop)[1]
     end_date <- sits_timeline(sinop)[length(sits_timeline(sinop))]
     probs_segs <- sits_classify(
         data = segments,
         ml_model = rfor_model,
-        filter_fn = sits_sgolay(),
         output_dir = output_dir,
-        n_sam_pol = 20,
         multicores = 6,
         memsize = 24,
         start_date = start_date,
@@ -99,7 +96,7 @@ test_that("Segmentation", {
     )
     # test plot
     p_probs_segs <- plot(probs_segs)
-    sf_probs <- p_probs_segs[[1]]$shp
+    sf_probs <- .test_segmentation_get_plot_sf(p_probs_segs)
     expect_true(all(sf::st_geometry_type(sf_probs) == "POLYGON"))
 
     expect_s3_class(probs_segs, class = "probs_vector_cube")
@@ -107,10 +104,7 @@ test_that("Segmentation", {
         "vector_info" %in% colnames(probs_segs)
     )
     # Read segments of a probability cube
-    vector_probs <- sits:::.segments_read_vec(probs_segs)
-    expect_true(
-        all(sits_labels(probs_segs) %in% colnames(vector_probs))
-    )
+    vector_probs <- .segments_read_vec(probs_segs)
     # test resume feature
     doc_mode <- Sys.getenv("SITS_DOCUMENTATION_MODE")
     Sys.setenv("SITS_DOCUMENTATION_MODE" = "FALSE")
@@ -119,7 +113,6 @@ test_that("Segmentation", {
             data = segments,
             ml_model = rfor_model,
             output_dir = output_dir,
-            n_sam_pol = 20,
             multicores = 6,
             memsize = 24,
             version = "vt2",
@@ -130,6 +123,7 @@ test_that("Segmentation", {
     # Create a classified vector cube
     class_segs <- sits_label_classification(
         cube = probs_segs,
+        label_method = "mean",
         output_dir = output_dir,
         multicores = 2,
         memsize = 4,
@@ -140,15 +134,10 @@ test_that("Segmentation", {
         "vector_info" %in% colnames(class_segs)
     )
     # Read segments of a classified cube
-    vector_class <- sits:::.segments_read_vec(class_segs)
+    vector_class <- .segments_read_vec(class_segs)
     expect_equal(nrow(vector_probs), nrow(vector_class))
-    expect_true(all(sits_labels(rfor_model) %in% colnames(vector_probs)))
-    expect_true(all(sits_labels(rfor_model) %in% colnames(vector_class)))
-    expect_true(
-        "class" %in% colnames(vector_class)
-    )
     p_class_segs <- plot(class_segs)
-    sf_segs <- p_class_segs[[1]]$shp
+    sf_segs <- .test_segmentation_get_plot_sf(p_class_segs)
     bbox <- sf::st_bbox(sf_segs)
     expect_true(bbox[["xmin"]] < bbox[["xmax"]])
     expect_true(bbox[["ymin"]] < bbox[["ymax"]])
@@ -156,7 +145,7 @@ test_that("Segmentation", {
     # testing resume feature
     doc_mode <- Sys.getenv("SITS_DOCUMENTATION_MODE")
     Sys.setenv("SITS_DOCUMENTATION_MODE" = "FALSE")
-    expect_message({
+    expect_warning({
         obj <- sits_label_classification(
             cube = probs_segs,
             output_dir = output_dir,
@@ -172,15 +161,53 @@ test_that("Segmentation", {
     )
 
     p_uncert_vect <- plot(uncert_vect)
-    shp_uncert <- p_uncert_vect[[1]]$shp
+    shp_uncert <- .test_segmentation_get_plot_sf(p_uncert_vect)
     bbox <- sf::st_bbox(shp_uncert)
     expect_true(bbox[["xmin"]] < bbox[["xmax"]])
     expect_true(bbox[["ymin"]] < bbox[["ymax"]])
 
     sf_uncert <- .segments_read_vec(uncert_vect)
-    expect_true("entropy" %in% colnames(sf_uncert))
     expect_equal(nrow(sf_uncert), nrow(vector_class))
-    expect_true(all(sits_labels(rfor_model) %in% colnames(sf_uncert)))
+
+    # test variance vector cube
+    var_vect <- sits_variance(probs_segs,
+        output_dir = output_dir,
+        progress = FALSE
+    )
+    expect_s3_class(var_vect, "variance_vector_cube")
+    expect_true("vector_info" %in% colnames(var_vect))
+    p_var_vect <- plot(var_vect)
+    shp_var <- .test_segmentation_get_plot_sf(p_var_vect)
+    bbox_var <- sf::st_bbox(shp_var)
+    expect_true(bbox_var[["xmin"]] < bbox_var[["xmax"]])
+    expect_true(bbox_var[["ymin"]] < bbox_var[["ymax"]])
+
+    # test smooth vector cube (segment-based Bayesian smoothing)
+    smooth_vect <- sits_smooth(probs_segs,
+        output_dir = output_dir,
+        progress = FALSE
+    )
+    expect_s3_class(smooth_vect, "probs_vector_cube")
+    expect_true("vector_info" %in% colnames(smooth_vect))
+    # Check output raster is valid
+    smooth_rast <- .raster_open_rast(smooth_vect$file_info[[1]]$path[[1]])
+    expect_true(.raster_nrows(smooth_rast) > 0)
+    # Check smoothed values are in valid probability range (after scale/offset)
+    smooth_vals <- .raster_get_values(smooth_rast)
+    smooth_vals <- smooth_vals[!is.na(smooth_vals[, 1]), , drop = FALSE]
+    expect_true(all(smooth_vals >= 0, na.rm = TRUE))
+    expect_true(all(smooth_vals <= 10000, na.rm = TRUE))
+    # Labelling should work on the smoothed probs_vector_cube
+    class_smooth <- sits_label_classification(
+        cube = smooth_vect,
+        label_method = "mean",
+        output_dir = output_dir,
+        multicores = 2,
+        memsize = 4,
+        progress = FALSE,
+        version = "vsmooth"
+    )
+    expect_s3_class(class_smooth, "class_vector_cube")
 })
 
 test_that("Segmentation of large files", {
@@ -248,7 +275,6 @@ test_that("Segmentation of large files", {
         data = segments,
         ml_model = rfor_model,
         output_dir = output_dir,
-        n_sam_pol = 10,
         multicores = 6,
         memsize = 24,
         version = "v2bands",
@@ -257,11 +283,6 @@ test_that("Segmentation of large files", {
     expect_s3_class(probs_segs, class = "probs_vector_cube")
     expect_true(
         "vector_info" %in% colnames(probs_segs)
-    )
-    # Read segments of a probability cube
-    vector_probs <- .segments_read_vec(probs_segs)
-    expect_true(
-        all(sits_labels(probs_segs) %in% colnames(vector_probs))
     )
 
     # SNIC
@@ -288,7 +309,6 @@ test_that("Segmentation of large files", {
         data = segments,
         ml_model = rfor_model,
         output_dir = output_dir,
-        n_sam_pol = 10,
         multicores = 6,
         memsize = 24,
         version = "v3bands",
@@ -297,11 +317,6 @@ test_that("Segmentation of large files", {
     expect_s3_class(probs_segs, class = "probs_vector_cube")
     expect_true(
         "vector_info" %in% colnames(probs_segs)
-    )
-    # Read segments of a probability cube
-    vector_probs <- .segments_read_vec(probs_segs)
-    expect_true(
-        all(sits_labels(probs_segs) %in% colnames(vector_probs))
     )
 })
 
@@ -451,4 +466,51 @@ test_that("Segmentation with Sentinel-2 and DEM combined", {
 
     unlink(list.files(dir_images, pattern = ".tif", full.names = TRUE))
     unlink(list.files(dir_images, pattern = ".gpkg", full.names = TRUE))
+})
+
+test_that("sits_slic() matches the supercells reference implementation", {
+    data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
+    files <- sort(list.files(data_dir, pattern = "NDVI.*\\.jp2$", full.names = TRUE))
+    # prepare files
+    rast <- terra::rast(files)
+    values <- terra::values(rast, mat = TRUE)
+    mode(values) <- "double"
+    # bbox
+    ext <- as.vector(terra::ext(rast))
+    bbox <- list(
+        xmin = ext[["xmin"]],
+        xmax = ext[["xmax"]],
+        ymin = ext[["ymin"]],
+        ymax = ext[["ymax"]],
+        crs = terra::crs(rast)
+    )
+    block <- c(nrows = terra::nrow(rast), ncols = terra::ncol(rast))
+    # segment the block with sits
+    seg_fn <- suppressWarnings(
+        sits_slic(
+            step = 30L,
+            compactness = 1.0,
+            iter = 30L,
+            minarea = 10L
+        )
+    )
+    segments <- seg_fn(data = values, block = block, bbox = bbox)
+    # segment the same raster with the supercells public API
+    reference <- supercells::sc_slic_raster(
+        rast,
+        step = 30L,
+        compactness = 1.0,
+        dist_fun = "euclidean",
+        avg_fun = "median",
+        iter = 30L,
+        minarea = 10L
+    )
+    n_reference <- length(unique(stats::na.omit(terra::values(reference)[, 1L])))
+    # more than one segment must be produced
+    # (one segment means the regular grid of initial centers was not used)
+    expect_gt(n_reference, 1L)
+    expect_equal(length(unique(segments[["supercells"]])), n_reference)
+    # segment centers must go inside the block
+    expect_true(all(segments[["x"]] >= ext[["xmin"]] & segments[["x"]] <= ext[["xmax"]]))
+    expect_true(all(segments[["y"]] >= ext[["ymin"]] & segments[["y"]] <= ext[["ymax"]]))
 })

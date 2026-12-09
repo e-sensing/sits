@@ -28,8 +28,9 @@ type of input.  See each function description for the
 required parameters.
 \itemize{
 \item sits tibble: see \code{\link{plot.sits}}
+\item embeddings: see \code{\link{plot.embeddings}}
 \item patterns: see \code{\link{plot.patterns}}
-\item classified time series: see \code{\link{plot.predicted}}
+\item classified time series: see \code{\link{plot.sits_predicted}}
 \item raster cube: see \code{\link{plot.raster_cube}}
 \item SAR cube: see \code{\link{plot.sar_cube}}
 \item DEM cube: see \code{\link{plot.dem_cube}}
@@ -45,7 +46,6 @@ required parameters.
 \item SOM evaluate cluster: see \code{\link{plot.som_evaluate_cluster}}
 \item geo-distances: see \code{\link{plot.geo_distances}}
 \item random forest model: see \code{\link{plot.rfor_model}}
-\item xgboost model: see \code{\link{plot.xgb_model}}
 \item torch ML model: see \code{\link{plot.torch_model}}
 }
 

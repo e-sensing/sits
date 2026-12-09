@@ -11,11 +11,11 @@ sits_mlp(
   dropout_rates = c(0.2, 0.3, 0.4),
   optimizer = torch::optim_adamw,
   opt_hparams = list(lr = 0.001, eps = 1e-08, weight_decay = 1e-06),
-  epochs = 100L,
-  batch_size = 64L,
+  epochs = 150L,
+  batch_size = 128L,
   validation_split = 0.2,
   patience = 20L,
-  min_delta = 0.01,
+  min_delta = 0.005,
   seed = NULL,
   verbose = FALSE
 )
@@ -56,7 +56,8 @@ training stops.}
 \item{min_delta}{Minimum improvement in loss function
 to reset the patience counter.}
 
-\item{seed}{Seed for random values.}
+\item{seed}{Integer seed for the random numbers. The same seed
+gives the same result.}
 
 \item{verbose}{Verbosity mode (TRUE/FALSE). Default is FALSE.}
 }
@@ -130,6 +131,21 @@ Zhiguang Wang, Weizhong Yan, and Tim Oates,
  A strong baseline",
  2017 international joint conference on neural networks (IJCNN).
 }
+\seealso{
+Other machine learning:
+\code{\link[=sits_formula_linear]{sits_formula_linear()}},
+\code{\link[=sits_formula_logref]{sits_formula_logref()}},
+\code{\link[=sits_lightgbm]{sits_lightgbm()}},
+\code{\link[=sits_lighttae]{sits_lighttae()}},
+\code{\link[=sits_lstm_fcn]{sits_lstm_fcn()}},
+\code{\link[=sits_resnet]{sits_resnet()}},
+\code{\link[=sits_rfor]{sits_rfor()}},
+\code{\link[=sits_svm]{sits_svm()}},
+\code{\link[=sits_tae]{sits_tae()}},
+\code{\link[=sits_tempcnn]{sits_tempcnn()}},
+\code{\link[=sits_xgboost]{sits_xgboost()}}
+}
 \author{
 Gilberto Camara, \email{gilberto.camara@inpe.br}
 }
+\concept{machine learning}

@@ -54,7 +54,7 @@
         output_dir = output_dir
     )
     # Resume feature
-    if (file.exists(out_file)) {
+    if (all(.raster_is_valid(out_file, output_dir = output_dir))) {
         .check_recovery()
         # return the existing tile
         uncert_tile <- .tile_derived_from_file(
@@ -79,7 +79,7 @@
             output_dir = output_dir
         )
         # Resume processing in case of failure
-        if (.raster_is_valid(block_file)) {
+        if (all(.raster_is_valid(block_file))) {
             return(block_file)
         }
         # Read and preprocess values
@@ -104,9 +104,10 @@
             values <- values - offset
         }
         scale <- .scale(band_conf)
+        max_value <- .max_value(band_conf)
         if (.has(scale) && scale != 1.0) {
             values <- values / scale
-            values[values > 10000L] <- 10000L
+            values[values > max_value] <- max_value
         }
         # Put NA back in the result
         values[na_mask, ] <- NA
@@ -136,100 +137,6 @@
         update_bbox = FALSE
     )
 }
-
-#---- internal functions ----
-#' @title Create an uncertainty raster cube
-#' @name .uncertainty_vector_cube
-#' @keywords internal
-#' @noRd
-#' @param cube A cube
-#' @param band band name
-#' @param output_dir directory where files will be saved
-#' @param version version name of resulting cube#'
-#' @return uncertainty cube
-.uncertainty_vector_cube <- function(cube,
-                                     band,
-                                     output_dir,
-                                     version) {
-    # Process each tile sequentially
-    uncert_cube <- .cube_foreach_tile(cube, function(tile) {
-        # Compute uncertainty
-        .uncertainty_vector_tile(
-            tile = tile,
-            band = band,
-            output_dir = output_dir,
-            version = version
-        )
-    })
-    class(uncert_cube) <- c("uncertainty_vector_cube", class(cube))
-    uncert_cube
-}
-#' @title Create an uncertainty vector tile
-#' @name .uncertainty_vector_tile
-#' @keywords internal
-#' @noRd
-#' @param tile tile of data cube
-#' @param band band name
-#' @param output_dir directory where files will be saved
-#' @param version version name of resulting cube
-#' @return uncertainty tile-band combination
-.uncertainty_vector_tile <- function(tile,
-                                     band,
-                                     output_dir,
-                                     version) {
-    # Output file
-    out_file <- .file_derived_name(
-        tile = tile,
-        band = band,
-        version = version,
-        output_dir = output_dir,
-        ext = "gpkg"
-    )
-    # Resume feature
-    if (file.exists(out_file)) {
-        .check_recovery()
-        uncert_tile <- .tile_segments_from_file(
-            file = out_file,
-            band = band,
-            base_tile = tile,
-            vector_class = "uncertainty_vector_cube",
-            update_bbox = TRUE
-        )
-        return(uncert_tile)
-    }
-    # select uncertainty function
-    uncert_fn <- switch(band,
-        least   = .uncertainty_fn_least(),
-        margin  = .uncertainty_fn_margin(),
-        entropy = .uncertainty_fn_entropy()
-    )
-    # get the labels
-    labels <- unname(.tile_labels(tile))
-    # read the segments
-    sf_seg <- .segments_read_vec(tile)
-    # extract matrix values from segments
-    probs_matrix <- sf_seg |>
-        sf::st_drop_geometry() |>
-        dplyr::select(dplyr::all_of(labels)) |>
-        as.matrix()
-    # apply uncertainty function
-    uncert_values <- uncert_fn(probs_matrix)
-    colnames(uncert_values) <- band
-    uncert_values <- tibble::as_tibble(uncert_values)
-    # merge uncertainty values
-    sf_seg <- sf_seg |>
-        dplyr::bind_cols(uncert_values) |>
-        dplyr::relocate(dplyr::all_of(band), .before = "geom")
-    # Prepare and save results as vector
-    .vector_write_vec(v_obj = sf_seg, file_path = out_file)
-    # Set information on uncert_tile
-    uncert_tile <- tile
-    uncert_tile[["vector_info"]][[1L]][["band"]] <- band
-    uncert_tile[["vector_info"]][[1L]][["path"]] <- out_file
-    class(uncert_tile) <- c("uncertainty_vector_cube", class(uncert_tile))
-    uncert_tile
-}
-
 #---- uncertainty functions ----
 #' @title Least uncertainty function
 #' @name .uncertainty_fn_least
@@ -293,4 +200,127 @@
     }
     # Return closure
     uncert_fn
+}
+
+#' @title Create an uncertainty segment tile
+#' @name .uncertainty_segment_tile
+#' @keywords internal
+#' @noRd
+#' @param tile tile of data cube
+#' @param band band name
+#' @param agg_method aggregation method
+#' @param output_dir directory where files will be saved
+#' @param version version name of resulting cube
+#' @param progress progress bar
+#' @param ...      additional parameters for `exact_extract`.
+#' @return uncertainty tile
+.uncertainty_segment_tile <- function(tile,
+                                      band,
+                                      agg_method,
+                                      output_dir,
+                                      version,
+                                      progress, ...) {
+    # Output file
+    out_file <- .file_derived_name(
+        tile = tile,
+        band = band,
+        version = version,
+        output_dir = output_dir
+    )
+    # Resume feature
+    if (all(.raster_is_valid(out_file, output_dir = output_dir))) {
+        .check_recovery()
+        uncert_tile <- .tile_derived_from_file(
+            file = out_file,
+            band = band,
+            base_tile = tile,
+            derived_class = "uncertainty_cube",
+            update_bbox = FALSE
+        )
+        uncert_tile[["vector_info"]] <- tile[["vector_info"]]
+        vector_classes <- c(
+            .conf_vector_s3class("uncertainty_vector_cube"),
+            class(uncert_tile)
+        )
+        return(.cube_set_class(uncert_tile, vector_classes))
+    }
+
+    # Get labels
+    labels <- .tile_labels(tile)
+    # Get tile band
+    tile_band <- .tile_bands(tile)
+    # Get band configuration
+    band_conf <- .tile_band_conf(tile = tile, band = tile_band)
+    # Read the segments
+    segments <- .segments_read_vec(tile)
+    segments[["ID"]] <- seq_len(nrow(segments))
+    # Open probability raster (all bands)
+    probs_path <- .tile_path(tile)
+    probs_rast <- .raster_open_rast(probs_path)
+    # Aggregated values
+    values <- .segments_extract_features(
+        rast = probs_rast,
+        segments = segments,
+        fun = agg_method,
+        seg_id_col = "ID",
+        ...
+    )
+    # Probability columns (all bands in the probs raster)
+    prob_cols <- setdiff(colnames(values), "ID")
+    values <- as.matrix(values[, prob_cols])
+    # Apply scale and offset to extracted probability values
+    values <- .tile_scale(tile = tile, band = tile_band, values = values)
+    # Select uncertainty function
+    uncert_fn <- switch(band,
+                        least   = .uncertainty_fn_least(),
+                        margin  = .uncertainty_fn_margin(),
+                        entropy = .uncertainty_fn_entropy()
+    )
+    # Compute uncertainty
+    values <- uncert_fn(values)
+    # Unscale values
+    values <- .tile_unscale(
+        tile = tile,
+        band = band,
+        values = values,
+        derived_class = "uncertainty_cube"
+    )
+    # Rasterize: assign uncertainty to all pixels within each segment
+    seg_vect <- .raster_open_vect(segments)
+    seg_vect[["uncert_value"]] <- as.vector(values)
+    # Create output raster from template
+    template_rast <- .raster_rast(probs_rast, nlayers = 1L)
+    # Rasterize segments onto the template
+    uncert_rast <- .raster_rasterize(
+        vect = seg_vect,
+        rast = template_rast,
+        field = "uncert_value",
+        fun = "max"
+    )
+    # Set missing value
+    uncert_rast <- .raster_set_na(uncert_rast, .miss_value(band_conf))
+    # Write raster
+    .raster_write_rast(
+        rast = uncert_rast,
+        file = out_file,
+        data_type = .data_type(band_conf),
+        overwrite = TRUE,
+        missing_value = .miss_value(band_conf)
+    )
+    # Create output tile from file
+    uncert_tile <- .tile_derived_from_file(
+        file = out_file,
+        band = band,
+        base_tile = tile,
+        derived_class = "uncertainty_cube",
+        update_bbox = FALSE
+    )
+    # Preserve vector_info from the input probs tile (segments are not modified)
+    uncert_tile[["vector_info"]] <- tile[["vector_info"]]
+    # Set uncertainty_vector_cube + uncertainty_cube chain
+    vector_classes <- c(
+        .conf_vector_s3class("uncertainty_vector_cube"),
+        class(uncert_tile)
+    )
+    .cube_set_class(uncert_tile, vector_classes)
 }

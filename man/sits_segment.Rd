@@ -125,6 +125,7 @@ if (sits_run_examples()) {
     # label the probability segments
     seg_label <- sits_label_classification(
         cube = seg_probs,
+        label_method = "mean",
         output_dir = tempdir()
     )
 }
@@ -145,12 +146,16 @@ Achanta, Radhakrishna, and Sabine Susstrunk. 2017.
         Rasters.” International Journal of Applied Earth Observation
         and Geoinformation 112 (August): 102935.
 }
+\seealso{
+Other OBIA:
+\code{\link[=sits_slic]{sits_slic()}},
+\code{\link[=sits_snic]{sits_snic()}}
+}
 \author{
-Gilberto Camara, \email{gilberto.camara@inpe.br}
-
 Rolf Simoes, \email{rolfsimoes@gmail.com}
 
 Felipe Carvalho, \email{felipe.carvalho@inpe.br}
 
 Felipe Carlos, \email{efelipecarlos@gmail.com}
 }
+\concept{OBIA}

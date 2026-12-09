@@ -10,7 +10,8 @@ test_that("Creating WORLD-COVER-2021 cubes from TERRASCOPE", {
                     lat_min = -33.85777,
                     lat_max = -32.56690
                 ),
-                progress = FALSE
+                progress = FALSE,
+                crs = "EPSG:4326"
             )
         },
         .default = NULL
@@ -34,26 +35,34 @@ test_that("Creating WORLD-COVER-2021 cubes from TERRASCOPE", {
 test_that("Creating WORLD-CEREAL-2021 cubes from TERRASCOPE",{
 
     # get roi for an MGRS tile
-    bbox_22LBL <- sits_mgrs_to_roi("22LBL")
+    roi_22LBL <- sits_tiles_to_roi("22LBL", grid_system = "MGRS")
 
     # retrieve the world cereal map for the chosen roi
-    world_cereal_2021 <- sits_cube(
-        source = "TERRASCOPE",
-        collection = "WORLD-CEREAL-2021",
-        roi = bbox_22LBL
+    world_cereal_2021 <- .try(
+        {
+            sits_cube(
+                source = "TERRASCOPE",
+                collection = "WORLD-CEREAL-2021",
+                roi = roi_22LBL,
+                progress = FALSE,
+                crs = "EPSG:4326"
+            )
+        },
+        .default = NULL
     )
+    testthat::skip_if(purrr::is_null(world_cereal_2021),
+                      message = "TERRASCOPE is not accessible")
 
     # cut the 3 x 3 degree grid to match the MGRS tile 22LBL
     world_cereal_2021_20LBL <- sits_cube_copy(
         cube = world_cereal_2021,
-        roi = bbox_22LBL,
+        roi = roi_22LBL,
         multicores = 6,
-        output_dir = tempdir()
+        output_dir = tempdir(),
+        crs = "EPSG:4326"
     )
-    roi_wc <- sits_bbox(world_cereal_2021_20LBL)[,1:4]
-    roi_20LBL <- .bbox(bbox_22LBL, as_crs = "EPSG:4326")[,1:4]
-    expect_equal(roi_wc[["xmin"]], roi_20LBL[["xmin"]], tolerance = 0.001)
-    sumwc <- summary(world_cereal_2021_20LBL)
+    sumwc <- suppressWarnings(summary(world_cereal_2021_20LBL))
+
     expect_true(all(sumwc[["class"]] %in% c("Non_Cropland", "Cropland")))
     expect_true(all(sumwc[["value"]] %in% c("0", "100")))
 })

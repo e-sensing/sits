@@ -5,7 +5,7 @@
         sprintf(
             "Loaded sits v%s.
         See ?sits for help, citation(\"sits\") for use in publication.
-        Documentation avaliable in %s",
+        Documentation available in %s",
             utils::packageDescription("sits")[["Version"]],
             "https://e-sensing.github.io/sitsbook/"
         )
@@ -17,8 +17,6 @@
 }
 # Creates a package environment to store global variables
 sits_env <- new.env()
-# Uses "log" as the default model formula
-sits_env[["model_formula"]] <- "log"
 # Include the following global variables in the sits package
 utils::globalVariables(c(
     ".x", ".y", ":=", # dplyr
@@ -27,14 +25,15 @@ utils::globalVariables(c(
     "normal", "lognormal", "loguniform", # sits_tuning
     "geometry", # sf operations
     "value", "label", "Eval", # ggplot
-    "Class", "Freq", "Metric", "Prediction",  "Reference", "Value", # ggplot
+    "Class", "Freq", "Metric", "Prediction", "Reference", "Value", # ggplot
     "product:type", "grid:code", # CDSE stac
-    "sar:frequency_band", "sar:instrument_mode", "sat:orbit_state" # S1 stac
+    "sar:frequency_band", "sar:instrument_mode", "sat:orbit_state", # S1 stac
+    "time_series", "masking_result", "mask_timeseries_random",
+    "mask_timeseries_contiguous" # mae
 ))
 #' @importFrom lubridate %within% %m+%
 #' @importFrom Rcpp sourceCpp
 #' @importFrom dplyr .data
 #' @importFrom utils read.csv
-#' @importFrom utils download.file
 #' @useDynLib sits, .registration = TRUE
 NULL

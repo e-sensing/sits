@@ -10,8 +10,19 @@ sits_run_tests()
 TRUE/FALSE
 }
 \description{
-To run the tests, set "SITS_RUN_TESTS" environment to "YES" using
-Sys.setenv("SITS_RUN_TESTS" = "YES")
+To run the tests, set "SITS_RUN_TESTS" environment to TRUE using
+Sys.setenv("SITS_RUN_TESTS" = TRUE)
 To come back to the default behaviour, please set
-Sys.setenv("SITS_RUN_TESTS" = "NO")
+Sys.setenv("SITS_RUN_TESTS" = FALSE)
 }
+\seealso{
+Other utilities:
+\code{\link[=sits_config]{sits_config()}},
+\code{\link[=sits_config_show]{sits_config_show()}},
+\code{\link[=sits_config_user_file]{sits_config_user_file()}},
+\code{\link[=sits_factory_function]{sits_factory_function()}},
+\code{\link[=sits_list_collections]{sits_list_collections()}},
+\code{\link[=sits_parallel]{sits_parallel()}},
+\code{\link[=sits_run_examples]{sits_run_examples()}}
+}
+\concept{utilities}

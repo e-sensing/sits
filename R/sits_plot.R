@@ -6,8 +6,9 @@
 #' required parameters.
 #' \itemize{
 #' \item sits tibble: see \code{\link{plot.sits}}
+#' \item embeddings: see \code{\link{plot.embeddings}}
 #' \item patterns: see \code{\link{plot.patterns}}
-#' \item classified time series: see \code{\link{plot.predicted}}
+#' \item classified time series: see \code{\link{plot.sits_predicted}}
 #' \item raster cube: see \code{\link{plot.raster_cube}}
 #' \item SAR cube: see \code{\link{plot.sar_cube}}
 #' \item DEM cube: see \code{\link{plot.dem_cube}}
@@ -23,7 +24,6 @@
 #' \item SOM evaluate cluster: see \code{\link{plot.som_evaluate_cluster}}
 #' \item geo-distances: see \code{\link{plot.geo_distances}}
 #' \item random forest model: see \code{\link{plot.rfor_model}}
-#' \item xgboost model: see \code{\link{plot.xgb_model}}
 #' \item torch ML model: see \code{\link{plot.torch_model}}
 #' }
 #' @description   Plots the time series to be used for classification
@@ -58,6 +58,78 @@ plot.sits <- function(x, y, ..., together = TRUE) {
         p <- .plot_allyears(x)
     }
 
+    invisible(p)
+}
+#' @title  Plot embeddings produced by a sits encoder
+#' @name   plot.embeddings
+#' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @description  Plots a set of embeddings produced by
+#'   \code{\link[sits]{sits_encode}}. An embeddings tibble has the same
+#'   structure as a \code{sits} tibble, but each \code{time_series} entry
+#'   holds a single observation whose columns are the embedding dimensions
+#'   instead of spectral bands.
+#'
+#'   Embedding dimensions are unordered and not individually interpretable,
+#'   so two kinds of views are offered through \code{mode}:
+#'   \itemize{
+#'     \item \code{"PCA"} / \code{"tsne"} (projection views): each sample's
+#'       embedding vector is projected to two dimensions and shown as a
+#'       point colored by label, revealing whether the encoder separates
+#'       the classes in the latent space. PCA is linear and deterministic;
+#'       t-SNE is non-linear and emphasizes local cluster structure
+#'       (requires the \pkg{Rtsne} package).
+#'     \item \code{"dimensions"} (per-dimension view, the default): for
+#'       each label, the embedding values are summarized as a box plot per
+#'       dimension (box = interquartile range, line = median). The x axis
+#'       is discrete, so the dimensions are not connected - their order is
+#'       arbitrary and does not represent a continuous quantity.
+#'   }
+#'
+#' @param x        Object of class "embeddings".
+#' @param y        Ignored.
+#' @param ...      Further arguments forwarded to the projection function
+#'                 of the selected \code{mode}: \code{stats::prcomp}
+#'                 (e.g. \code{scale.}) for \code{"PCA"}, or
+#'                 \code{Rtsne::Rtsne} (e.g. \code{perplexity},
+#'                 \code{max_iter}, \code{theta}) for \code{"tsne"}.
+#'                 Ignored for \code{"dimensions"}.
+#' @param mode     Plot mode: \code{"dimensions"} (default) for a
+#'                 per-dimension boxplot, or \code{"PCA"} / \code{"tsne"}
+#'                 for a 2D projection colored by label.
+#' @param palette  HCL palette (see \code{grDevices::hcl.pals()}) used for
+#'                 labels not present in the sits color table.
+#'
+#' @return For \code{"PCA"}/\code{"tsne"}, a ggplot2 plot object with one
+#'   point per embedding, colored by label. For \code{"dimensions"}, a
+#'   list of ggplot2 plot objects, one per label.
+#'
+#' @examples
+#' if (sits_run_examples()) {
+#'     # Pre-train an encoder and encode a set of samples
+#'     enc <- sits_pre_train(
+#'         samples = samples_modis_ndvi,
+#'         rl_method = sits_ssl_mae(mask_ratio = 0.5)
+#'     )
+#'     samples_encoded <- sits_encode(
+#'         data = samples_modis_ndvi,
+#'         encoder = enc
+#'     )
+#'     # per-dimension boxplot (default)
+#'     plot(samples_encoded)
+#'     # 2D projection colored by label (PCA)
+#'     plot(samples_encoded, mode = "PCA")
+#'     # non-linear projection with t-SNE
+#'     plot(samples_encoded, mode = "tsne")
+#' }
+#'
+#' @export
+plot.embeddings <- function(x, y, ...,
+                            mode = c("dimensions", "PCA", "tsne"),
+                            palette = "Set3") {
+    .check_set_caller(".plot_embeddings")
+    stopifnot(missing(y))
+    mode <- match.arg(mode)
+    p <- .plot_embeddings(x, mode = mode, palette = palette, ...)
     invisible(p)
 }
 #' @title  Plot patterns that describe classes
@@ -143,13 +215,13 @@ plot.patterns <- function(x, y, ..., bands = NULL, year_grid = FALSE) {
 }
 
 #' @title  Plot time series predictions
-#' @name   plot.predicted
+#' @name   plot.sits_predicted
 #' @author Victor Maus, \email{vwmaus1@@gmail.com}
 #' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
 #' @description Given a sits tibble with a set of predictions, plot them.
 #'              Useful to show multi-year predictions for a time series.
 #'
-#' @param  x             Object of class "predicted".
+#' @param  x             Object of class "sits_predicted".
 #' @param  y             Ignored.
 #' @param  ...           Further specifications for \link{plot}.
 #' @param  bands         Bands for visualization.
@@ -174,9 +246,9 @@ plot.patterns <- function(x, y, ..., bands = NULL, year_grid = FALSE) {
 #' }
 #' @export
 #'
-plot.predicted <- function(x, y, ...,
-                           bands = "NDVI",
-                           palette = "Harmonic") {
+plot.sits_predicted <- function(x, y, ...,
+                                bands = "NDVI",
+                                palette = "Harmonic") {
     .check_set_caller(".plot_predicted")
     stopifnot(missing(y))
     .check_predicted(x)
@@ -311,6 +383,249 @@ plot.predicted <- function(x, y, ...,
     )
     invisible(plots)
 }
+
+#' @title  Plot embeddings predictions
+#' @name   plot.embeddings_predicted
+#' @author Victor Maus, \email{vwmaus1@@gmail.com}
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @author Rolf Simoes, \email{rolf.simoes@@inpe.br}
+#'
+#' @description
+#' Given a sits tibble of class \code{"embeddings_predicted"}, plot multi-year
+#' land use/land cover predictions as background temporal intervals and,
+#' optionally, an annual embedding profile.
+#'
+#' The x-axis represents time (one record per year). The background polygons
+#' show the predicted class for each annual interval (\code{from}--\code{to}).
+#'
+#' When \code{plot_embedding = "area"}, each yearly embedding vector is shown
+#' as a smoothed vertical area whose width is proportional to the embedding
+#' values along the latent dimensions.
+#'
+#' @param x Object of class \code{"embeddings_predicted"}.
+#' @param y Ignored.
+#' @param ... Further specifications for \link{plot}.
+#' @param palette HCL palette used for visualization in case classes are not in
+#'   the default sits palette.
+#' @param plot_embedding Character. Options:
+#'   \itemize{
+#'     \item \code{"none"}: plot only the predicted class intervals.
+#'     \item \code{"area"}: overlay a smoothed vertical embedding profile per year.
+#'   }
+#' @param stretch Numeric vector of length 2. Lower and upper quantiles used to
+#'   stretch embedding values before plotting (default \code{c(0.02, 0.98)}).
+#'   This improves robustness to extreme values.
+#' @param class_alpha Numeric in \code{[0, 1]}. Transparency of class polygons
+#'   (default \code{0.7}).
+#' @param area_alpha Numeric in \code{[0, 1]}. Transparency of the embedding
+#'   area (default \code{0.25}).
+#' @param area_width Numeric. Horizontal width fraction of the embedding area.
+#'   Controls how far the area extends from each year on the time axis.
+#' @param area_spar Numeric. Smoothing parameter passed to
+#'   \code{stats::smooth.spline()} (default \code{0.6}). Higher values produce
+#'   smoother profiles.
+#'
+#' @return A list of ggplot objects (one per unique location/label), returned
+#'   invisibly. The plots are also drawn.
+#'
+#' @details
+#' Embeddings are assumed to be one vector per year. Values are stretched and
+#' rescaled before plotting. The area representation provides a compact visual
+#' summary of the latent trajectory while preserving the temporal context given
+#' by the predicted classes.
+#'
+#' @note
+#' This code is adapted from the dtwSat package by Victor Maus.
+#'
+#' @examples
+#' if (sits_run_examples()) {
+#'     # pre-train an encoder
+#'     encoder <- sits_pre_train(samples_modis_ndvi, sits_ssl_mae())
+#'
+#'     # encode the training samples and train a model
+#'     samples_modis_enc <- sits_encode(
+#'         data = sits_sample(samples_modis_ndvi, frac = 0.6),
+#'         encoder = encoder
+#'     )
+#'     ml_model <- sits_train(samples_modis_enc, sits_rfor())
+#'
+#'     # encode and classify a point
+#'     point_enc <- sits_encode(
+#'         data = sits_select(point_mt_6bands, bands = "NDVI"),
+#'         encoder = encoder
+#'     )
+#'
+#'     point_class <- sits_classify(point_enc, ml_model)
+#'
+#'     # only predicted classes
+#'     plot(point_class, plot_embedding = "none")
+#'
+#'     # classes + embedding profile
+#'     plot(point_class, plot_embedding = "area")
+#' }
+#' @export
+plot.embeddings_predicted <- function(x, y, ...,
+                                      palette = "Harmonic",
+                                      plot_embedding = c("area", "none"),
+                                      stretch = c(0.02, 0.98),
+                                      class_alpha = 0.7,
+                                      area_alpha = 0.25,
+                                      area_width = 1.0,
+                                      area_spar = 0.6) {
+    plot_embedding <- match.arg(plot_embedding)
+
+    .check_set_caller(".plot_predicted")
+    stopifnot(missing(y))
+    .check_predicted(x)
+    .check_require_packages("scales")
+
+    # Avoid check for global variables
+    Time <- NULL
+    Group <- NULL
+    dim_i <- NULL
+    key <- paste(x$latitude, x$longitude, x$label, sep = "___")
+    keys <- unique(key)
+
+    plots <- lapply(keys, function(k) {
+        idx <- which(key == k)
+
+        lb <- .plot_title(
+            x$latitude[idx[1]],
+            x$longitude[idx[1]],
+            x$label[idx[1]]
+        )
+
+        # lulc classes
+        pred_list <- x$predicted[idx]
+
+        df_pred <- dplyr::bind_rows(pred_list) |>
+            dplyr::transmute(
+                from  = lubridate::as_date(.data$from),
+                to    = lubridate::as_date(.data$to),
+                Class = as.factor(.data$class)
+            ) |>
+            dplyr::mutate(Group = dplyr::row_number(), Series = lb)
+
+        labels <- levels(df_pred$Class)
+
+        class_colors <- .colors_get(
+            labels = labels,
+            legend = NULL,
+            palette = palette,
+            rev = FALSE
+        )
+
+        # base for areas
+        ts_list <- x$time_series[idx]
+        time_outer <- df_pred$from
+
+        df_emb <- purrr::imap_dfr(ts_list, function(ts, i) {
+            emb_cols <- .ts_bands(ts)
+
+            ts |>
+                dplyr::select(dplyr::all_of(emb_cols)) |>
+                tidyr::pivot_longer(
+                    dplyr::everything(),
+                    names_to = "dim",
+                    values_to = "val"
+                ) |>
+                dplyr::mutate(
+                    dim_i = match(.data$dim, emb_cols),
+                    Time = time_outer[[i]],
+                    Series = lb
+                )
+        })
+
+        d <- max(df_emb$dim_i)
+
+        q <- stats::quantile(df_emb$val, probs = stretch, na.rm = TRUE)
+
+        df_emb <- df_emb |>
+            dplyr::mutate(val_w = pmin(pmax(.data$val, q[[1]]), q[[2]]))
+
+        y_range <- c(0.5, d + 0.5)
+
+        df_pol <- purrr::pmap_dfr(
+            list(df_pred$from, df_pred$to, df_pred$Class, df_pred$Group),
+            function(rp_from, rp_to, rp_class, i) {
+                data.frame(
+                    Time = c(rp_from, rp_to, rp_to, rp_from),
+                    Group = i,
+                    Class = rp_class,
+                    y = rep(y_range, each = 2),
+                    Series = lb
+                )
+            }
+        )
+
+        # base plot
+        gp <- ggplot2::ggplot() +
+            ggplot2::facet_wrap(~Series, scales = "free_x", ncol = 1) +
+            ggplot2::geom_polygon(
+                data = df_pol,
+                ggplot2::aes(x = Time, y = y, group = Group, fill = Class),
+                alpha = class_alpha
+            ) +
+            ggplot2::scale_fill_manual(values = class_colors)
+
+        # area plot
+        if (plot_embedding == "area") {
+            if (area_width > 1) {
+                area_width <- 1
+            }
+            area_width <- area_width * 365
+            df_area <- df_emb |>
+                dplyr::group_by(Time) |>
+                dplyr::group_modify(function(d, key) {
+                    d <- dplyr::arrange(d, dim_i)
+
+                    v01 <- (d$val_w - min(d$val_w, na.rm = TRUE)) /
+                        (max(d$val_w, na.rm = TRUE) - min(d$val_w, na.rm = TRUE) + 1e-12)
+
+                    sp <- stats::smooth.spline(d$dim_i, v01, spar = area_spar)
+
+                    yy <- seq(min(d$dim_i, na.rm = TRUE), max(d$dim_i, na.rm = TRUE), by = 0.2)
+                    vv <- stats::predict(sp, yy)$y
+                    vv <- pmin(pmax(vv, 0), 1)
+
+                    t0 <- key$Time[[1]]
+
+                    x_edge <- t0 + as.difftime(vv * area_width, units = "days")
+                    x_base <- rep(t0, length(yy))
+
+                    data.frame(
+                        x = c(x_base, rev(x_edge)),
+                        y = c(yy, rev(yy)),
+                        Group = as.character(t0),
+                        Series = lb
+                    )
+                }) |>
+                dplyr::ungroup()
+
+            gp <- gp +
+                ggplot2::geom_polygon(
+                    data = df_area,
+                    ggplot2::aes(x = x, y = y, group = Group),
+                    fill = "black",
+                    alpha = area_alpha,
+                    colour = NA
+                )
+        }
+
+        gp <- gp +
+            ggplot2::scale_y_continuous(expand = c(0, 0)) +
+            ggplot2::scale_x_date(breaks = ggplot2::waiver()) +
+            ggplot2::theme(legend.position = "bottom") +
+            ggplot2::xlab("Time") +
+            ggplot2::ylab("Dim")
+
+        graphics::plot(gp)
+        gp
+    })
+
+    invisible(plots)
+}
+
 #' @title  Plot RGB data cubes
 #' @name plot.raster_cube
 #' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
@@ -352,6 +667,7 @@ plot.predicted <- function(x, y, ...,
 #' To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -425,8 +741,8 @@ plot.raster_cube <- function(x, ...,
                              palette = "RdYlGn",
                              rev = FALSE,
                              scale = 1.0,
-                             first_quantile = 0.02,
-                             last_quantile = 0.98,
+                             first_quantile = 0.05,
+                             last_quantile = 0.95,
                              max_cog_size = 1024L,
                              legend_position = "inside") {
     # check caller
@@ -560,6 +876,7 @@ plot.raster_cube <- function(x, ...,
 #' To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -656,6 +973,7 @@ plot.sar_cube <- function(x, ...,
 #' To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -708,9 +1026,9 @@ plot.dem_cube <- function(x, ...,
     # get tmap params from dots
     tmap_params <- .tmap_params_set(dots, legend_position)
     # is tile inside the cube?
-    .check_chr_contains(
-        x = x[["tile"]],
-        contains = tile,
+    .check_chr_within(
+        x = tile,
+        within = x[["tile"]],
         case_sensitive = FALSE,
         discriminator = "one_of",
         can_repeat = FALSE,
@@ -799,6 +1117,7 @@ plot.dem_cube <- function(x, ...,
 #' To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -839,8 +1158,8 @@ plot.vector_cube <- function(x, ...,
                              palette = "RdYlGn",
                              rev = FALSE,
                              scale = 1.0,
-                             first_quantile = 0.02,
-                             last_quantile = 0.98,
+                             first_quantile = 0.05,
+                             last_quantile = 0.95,
                              max_cog_size = 1024L,
                              legend_position = "inside") {
     .check_set_caller(".plot_vector_cube")
@@ -953,6 +1272,7 @@ plot.vector_cube <- function(x, ...,
 #' To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -1039,8 +1359,7 @@ plot.probs_cube <- function(x, ...,
 #' @description Plots a probability vector cube, which result from
 #' first running a segmentation \code{\link{sits_segment}} and then
 #' running a machine learning classification model. The result is
-#' a set of polygons, each with an assigned probability of belonging
-#' to a specific class.
+#' a probability raster overlaid with segment vector boundaries.
 #'
 #' @param  x             Object of class "probs_vector_cube".
 #' @param  ...           Further specifications for \link{plot}.
@@ -1049,16 +1368,22 @@ plot.probs_cube <- function(x, ...,
 #' @param labels         Labels to plot
 #' @param palette        RColorBrewer or "cols4all" palette
 #' @param rev            Reverse order of colors in palette?
+#' @param quantile       Minimum quantile to plot
 #' @param scale          Scale to plot map (0.4 to 1.0)
+#' @param max_cog_size   Maximum size of COG overviews (lines or columns)
+#' @param seg_color      Color for segment borders (default = "black")
+#' @param line_width     Line width for segment borders (default = 0.5)
 #' @param legend_position Where to place the legend (default = "outside")
+#' @param legend_title   Title of legend (default = "probs")
 #' @return               A plot containing probabilities associated
-#'                       to each class for each pixel.
+#'                       to each class with segment overlay.
 #'
 #' @note
 #' To see which color palettes are supported, please run cols4all::c4a_gui().
 #' To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -1095,7 +1420,7 @@ plot.probs_cube <- function(x, ...,
 #'         ml_model = rfor_model,
 #'         output_dir = tempdir()
 #'     )
-#'     # plot the resulting probability cube
+#'     # plot the resulting probability cube with segment overlay
 #'     plot(probs_vector_cube)
 #' }
 #'
@@ -1107,35 +1432,52 @@ plot.probs_vector_cube <- function(x, ...,
                                    labels = NULL,
                                    palette = "YlGn",
                                    rev = FALSE,
+                                   quantile = NULL,
                                    scale = 1.0,
-                                   legend_position = "outside") {
-    .check_set_caller(".plot_probs_vector")
+                                   max_cog_size = 512L,
+                                   seg_color = "black",
+                                   line_width = 0.5,
+                                   legend_position = "outside",
+                                   legend_title = "probs") {
+    .check_set_caller(".plot_probs_vector_cube")
     # precondition for tiles
     .check_cube_tiles(x, tile)
+    # check roi
+    .check_roi(roi)
     # check palette
     .check_palette(palette)
     # check rev
     .check_lgl_parameter(rev)
     # check scale parameter
     .check_num_parameter(scale, min = 0.2)
+    # check quantile
+    .check_num_parameter(quantile, min = 0.0, max = 1.0, allow_null = TRUE)
+    # check COG size
+    .check_int_parameter(max_cog_size, min = 512L)
+    # check segment color
+    .check_chr_parameter(seg_color)
+    # check line width
+    .check_num_parameter(line_width, min = 0.1)
     # check legend position
     .check_legend_position(legend_position)
-    # retrieve dots
-    dots <- list(...)
     # get tmap params from dots
-    tmap_params <- .tmap_params_set(dots, legend_position)
-
+    dots <- list(...)
+    tmap_params <- .tmap_params_set(dots, legend_position, legend_title)
     # filter the cube
     tile <- .cube_filter_tiles(cube = x, tiles = tile)
 
-    # plot the probs vector cube
+    # plot the probs raster with vector segment overlay
     .plot_probs_vector(
         tile = tile,
         roi = roi,
         labels_plot = labels,
         palette = palette,
         rev = rev,
+        quantile = quantile,
         scale = scale,
+        max_cog_size = max_cog_size,
+        seg_color = seg_color,
+        line_width = line_width,
         tmap_params = tmap_params
     )
 }
@@ -1282,9 +1624,10 @@ plot.variance_cube <- function(x, ...,
 #' \item \code{legend_bg_color}: color of legend background (default = "white")
 #' \item \code{legend_bg_alpha}: legend opacity (default = 0.5)
 #' }
-#' #' To define a \code{roi} use one of:
+#' To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -1321,8 +1664,8 @@ plot.uncertainty_cube <- function(x, ...,
                                   palette = "RdYlGn",
                                   rev = TRUE,
                                   scale = 1.0,
-                                  first_quantile = 0.02,
-                                  last_quantile = 0.98,
+                                  first_quantile = 0.05,
+                                  last_quantile = 0.95,
                                   max_cog_size = 1024L,
                                   legend_position = "inside") {
     .check_set_caller(".plot_uncertainty_cube")
@@ -1376,6 +1719,11 @@ plot.uncertainty_cube <- function(x, ...,
 #' @param palette        RColorBrewer or "cols4all" palette
 #' @param rev            Reverse order of colors in palette?
 #' @param scale          Scale to plot map (0.4 to 1.0)
+#' @param first_quantile  First quantile for scaling (default: 0.02)
+#' @param last_quantile   Last quantile for scaling (default: 0.98)
+#' @param max_cog_size    Maximum COG (Cloud Optimized GeoTIFF) size in pixels
+#' @param seg_color       Segment color
+#' @param line_width      Segment line width
 #' @param legend_position Where to place the legend (default = "inside")
 #' @return               A plot containing probabilities associated
 #'                       to each class for each pixel.
@@ -1385,6 +1733,7 @@ plot.uncertainty_cube <- function(x, ...,
 #' To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -1438,32 +1787,63 @@ plot.uncertainty_vector_cube <- function(x, ...,
                                          palette = "RdYlGn",
                                          rev = TRUE,
                                          scale = 1.0,
+                                         first_quantile = 0.05,
+                                         last_quantile = 0.95,
+                                         max_cog_size = 1024L,
+                                         seg_color = "black",
+                                         line_width = 0.5,
                                          legend_position = "inside") {
     .check_set_caller(".plot_uncertainty_vector_cube")
     # precondition for tiles
     .check_cube_tiles(x, tile)
+    # check roi
+    .check_roi(roi)
     # check palette
     .check_palette(palette)
     .check_lgl_parameter(rev)
     # check scale parameter
     .check_num_parameter(scale, min = 0.2)
+    # check quantiles
+    .check_num_parameter(first_quantile, min = 0.0, max = 1.0)
+    .check_num_parameter(last_quantile, min = 0.0, max = 1.0)
+    # check COG size
+    .check_int_parameter(max_cog_size, min = 512L)
+    # check segment color
+    .check_chr_parameter(seg_color)
+    # check line width
+    .check_num_parameter(line_width, min = 0.1)
     # check legend position
     .check_legend_position(legend_position)
     # get tmap params from dots
     dots <- list(...)
     tmap_params <- .tmap_params_set(dots, legend_position)
-    # filter the cube
-    tile <- .cube_filter_tiles(cube = x, tiles = tile)
 
-    # plot the probs vector cube
-    .plot_uncertainty_vector(
+    # filter the cube
+    tile <- .cube_filter_tiles(cube = x, tiles = tile[[1L]])
+    band <- .tile_bands(tile)
+
+    # plot the uncertainty raster base layer
+    p <- .plot_false_color(
         tile = tile,
+        band = band,
+        date = NULL,
         roi = roi,
         palette = palette,
         rev = rev,
         scale = scale,
+        first_quantile = first_quantile,
+        last_quantile = last_quantile,
+        max_cog_size = max_cog_size,
         tmap_params = tmap_params
     )
+    # retrieve segments
+    sf_seg <- .segments_read_vec(tile)
+    if (.has(roi)) {
+        sf_bbox <- sf::st_bbox(.roi_as_sf(roi))
+        sf_seg <- sf::st_crop(sf_seg, sf_bbox)
+    }
+    # overlay segment borders (borders only)
+    p + .tmap_segments(sf_seg, seg_color, line_width)
 }
 #' @title  Plot classified images
 #' @name   plot.class_cube
@@ -1495,9 +1875,10 @@ plot.uncertainty_vector_cube <- function(x, ...,
 #' \item \code{legend_bg_color}: color of legend background (default = "white")
 #' \item \code{legend_bg_alpha}: legend opacity (default = 0.5)
 #' }
-#' #' To define a \code{roi} use one of:
+#' To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -1594,6 +1975,7 @@ plot.class_cube <- function(x, y, ...,
 #' @param  line_width      Segment line width.
 #' @param  palette         A RColorBrewer or "cols4all" palette
 #' @param  scale           Scale to plot map (0.4 to 1.0)
+#' @param  max_cog_size    Maximum COG (Cloud Optimized GeoTIFF) size in pixels
 #' @param  legend_position Where to place the legend (default = "outside")
 #'
 #' @return               A plot object with an RGB image
@@ -1607,6 +1989,7 @@ plot.class_cube <- function(x, y, ...,
 #' To define a \code{roi} use one of:
 #'      \itemize{
 #'        \item{A path to a shapefile with polygons;}
+#'        \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'        \item{A \code{SpatExtent} object from \code{terra} package;}
 #'        \item{A named \code{vector} (\code{"lon_min"},
@@ -1639,6 +2022,7 @@ plot.class_cube <- function(x, y, ...,
 #'     # Create a classified vector cube
 #'     class_segs <- sits_label_classification(
 #'         cube = probs_segs,
+#'         label_method = "mean",
 #'         output_dir = tempdir(),
 #'         multicores = 2,
 #'         memsize = 4
@@ -1655,29 +2039,35 @@ plot.class_vector_cube <- function(x, ...,
                                    line_width = 0.5,
                                    palette = "Spectral",
                                    scale = 1.0,
+                                   max_cog_size = 1024L,
                                    legend_position = "outside") {
     # set caller to show in errors
     .check_set_caller(".plot_class_vector_cube")
     # precondition for tiles
     .check_cube_tiles(x, tile)
+    # check roi
+    .check_roi(roi)
     # check palette
     .check_palette(palette)
     # check line width parameter
     .check_num_parameter(line_width, min = 0.1, max = 1.0)
     # check scale parameter
     .check_num_parameter(scale, min = 0.2)
+    # check COG size
+    .check_int_parameter(max_cog_size, min = 512L)
     # check legend position
     .check_legend_position(legend_position)
-    # check for
+    # check legend - convert to vector if legend is tibble
+    legend <- .colors_legend_set(legend)
     dots <- list(...)
     # get tmap params from dots
     tmap_params <- .tmap_params_set(dots, legend_position)
     # only one tile at a time
     .check_chr_parameter(tile)
     # is tile inside the cube?
-    .check_chr_contains(
-        x = x[["tile"]],
-        contains = tile,
+    .check_chr_within(
+        x = tile,
+        within = x[["tile"]],
         case_sensitive = FALSE,
         discriminator = "one_of",
         can_repeat = FALSE,
@@ -1685,27 +2075,110 @@ plot.class_vector_cube <- function(x, ...,
     )
     # filter the tile to be processed
     tile <- .cube_filter_tiles(cube = x, tiles = tile)
-    # retrieve segments
+    # generate cube token
+    tile <- .cube_token_generator(tile)
+    # plot the classified raster (same as plot.class_cube)
+    p <- .plot_class_image(
+        tile = tile,
+        roi = roi,
+        legend = legend,
+        palette = palette,
+        scale = scale,
+        max_cog_size = max_cog_size,
+        tmap_params = tmap_params
+    )
+    # flush token
+    tile <- .cube_token_flush(tile)
+    # overlay segment borders (transparent fill, only boundary lines)
     sf_seg <- .segments_read_vec(tile)
-    # crop using ROI
     if (.has(roi)) {
         sf_bbox <- sf::st_bbox(.roi_as_sf(roi))
         sf_seg <- sf::st_crop(sf_seg, sf_bbox)
     }
-    # join sf geometries
-    sf_seg <- sf_seg |>
-        dplyr::group_by(.data[["class"]]) |>
-        dplyr::summarise()
-    # plot class vector cube
-    .plot_class_vector(
-        sf_seg = sf_seg,
-        legend = legend,
+    p + .tmap_segments(sf_seg, seg_color, line_width)
+}
+#' @title  Plot variance vector cubes
+#' @name   plot.variance_vector_cube
+#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
+#' @description Plots a variance vector cube, which result from
+#' running a variance estimator on a probability vector cube.
+#'
+#' @param  x             Object of class "variance_vector_cube".
+#' @param  ...           Further specifications for \link{plot}.
+#' @param tile           Tile to be plotted.
+#' @param roi            Region of interest (see notes below).
+#' @param palette        RColorBrewer or "cols4all" palette
+#' @param rev            Reverse order of colors in palette?
+#' @param quantile       Upper quantile threshold to plot (default = 0.75)
+#' @param scale          Scale to plot map (0.4 to 1.0)
+#' @param max_cog_size   Maximum size of COG overviews (lines or columns)
+#' @param seg_color      Color for segment borders (default = "black")
+#' @param line_width     Line width for segment borders (default = 0.5)
+#' @param legend_position Where to place the legend (default = "outside")
+#' @param legend_title   Title of legend (default = "logvar")
+#' @return               A plot containing local variance with segment overlay.
+#'
+#' @export
+plot.variance_vector_cube <- function(x, ...,
+                                      tile = x[["tile"]][[1L]],
+                                      roi = NULL,
+                                      palette = "YlGnBu",
+                                      rev = FALSE,
+                                      quantile = 0.75,
+                                      scale = 1.0,
+                                      max_cog_size = 1024L,
+                                      seg_color = "black",
+                                      line_width = 0.5,
+                                      legend_position = "inside",
+                                      legend_title = "logvar") {
+    .check_set_caller(".plot_variance_vector_cube")
+    # precondition for tiles
+    .check_cube_tiles(x, tile)
+    # check roi
+    .check_roi(roi)
+    # check palette
+    .check_palette(palette)
+    .check_lgl_parameter(rev)
+    # check scale parameter
+    .check_num_parameter(scale, min = 0.2)
+    # check quantile
+    .check_num_parameter(quantile, min = 0.0, max = 1.0, allow_null = TRUE)
+    # check COG size
+    .check_int_parameter(max_cog_size, min = 512L)
+    # check segment color
+    .check_chr_parameter(seg_color)
+    # check line width
+    .check_num_parameter(line_width, min = 0.1)
+    # check legend position
+    .check_legend_position(legend_position)
+    # get tmap params from dots
+    dots <- list(...)
+    tmap_params <- .tmap_params_set(dots, legend_position, legend_title)
+
+    # filter the cube
+    tile <- .cube_filter_tiles(cube = x, tiles = tile[[1L]])
+
+    # plot the variance raster base layer
+    p <- .plot_probs(
+        tile = tile,
+        roi = roi,
+        labels_plot = NULL,
         palette = palette,
+        rev = rev,
         scale = scale,
+        quantile = quantile,
+        max_cog_size = max_cog_size,
         tmap_params = tmap_params
     )
+    # retrieve segments
+    sf_seg <- .segments_read_vec(tile)
+    if (.has(roi)) {
+        sf_bbox <- sf::st_bbox(.roi_as_sf(roi))
+        sf_seg <- sf::st_crop(sf_seg, sf_bbox)
+    }
+    # overlay segment borders (borders only)
+    p + .tmap_segments(sf_seg, seg_color, line_width)
 }
-
 #' @title  Plot Random Forest  model
 #' @name   plot.rfor_model
 #' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
@@ -1765,7 +2238,7 @@ plot.rfor_model <- function(x, y, ...) {
 #'     train_data <- sits_sample(samples, frac = 0.8)
 #'     # select test data
 #'     sel <- !(samples[["sample_idx"]]
-#'              %in% train_data[["sample_idx"]])
+#'     %in% train_data[["sample_idx"]])
 #'     test_data <- samples[sel, ]
 #'     # compute a random forest model
 #'     rfor_model <- sits_train(train_data, sits_rfor())
@@ -1790,8 +2263,10 @@ plot.sits_accuracy <- function(x, y, ..., type = "confusion_matrix") {
         # Extract metrics by class
         by_class <- data$byClass
         # remove "Class:  " from rownames
-        rownames(by_class) <- stringr::str_replace(rownames(by_class),
-                                                   "Class: ", "")
+        rownames(by_class) <- stringr::str_replace(
+            rownames(by_class),
+            "Class: ", ""
+        )
         # Convert to data frame
         by_class_long <- data.frame(
             Class = rownames(by_class),
@@ -1838,8 +2313,8 @@ plot.sits_accuracy <- function(x, y, ..., type = "confusion_matrix") {
                 labels = paste0(seq(0, 1, 0.2) * 100, "%")
             ) +
             ggplot2::geom_text(ggplot2::aes(label = round(Value, 2)),
-                               size = 3.8,
-                               fontface = "bold", color = "black"
+                size = 3.8,
+                fontface = "bold", color = "black"
             ) +
             ggplot2::labs(
                 title = paste("Metrics by Class")
@@ -1856,19 +2331,19 @@ plot.sits_accuracy <- function(x, y, ..., type = "confusion_matrix") {
                     size = 11, face = "bold"
                 ),
                 axis.text.y = ggplot2::element_text(
-                    size = 11, face = "bold"),
+                    size = 11, face = "bold"
+                ),
                 axis.title = ggplot2::element_text(
                     size = 13, face = "bold",
                     margin = ggplot2::margin(t = 10)
                 ),
                 legend.title = ggplot2::element_text(size = 12, face = "bold"),
-                legend.text  = ggplot2::element_text(size = 11),
-                panel.grid   = ggplot2::element_blank(),
-                plot.margin  = ggplot2::margin(15, 15, 15, 15)
+                legend.text = ggplot2::element_text(size = 11),
+                panel.grid = ggplot2::element_blank(),
+                plot.margin = ggplot2::margin(15, 15, 15, 15)
             )
         graphics::plot(p)
-    }
-    else {
+    } else {
         # Extract confusion matrix
         cm_mat <- as.matrix(data$table)
 
@@ -1877,12 +2352,12 @@ plot.sits_accuracy <- function(x, y, ..., type = "confusion_matrix") {
 
         # Order Prediction factor levels
         cm_long$Prediction <- factor(cm_long$Prediction,
-                                     levels = unique(cm_long$Prediction)
+            levels = unique(cm_long$Prediction)
         )
 
         # Order Reference factor levels
         cm_long$Reference <- factor(cm_long$Reference,
-                                    levels = unique(cm_long$Reference)
+            levels = unique(cm_long$Reference)
         )
 
         # Create visualization with ggplot
@@ -1892,8 +2367,8 @@ plot.sits_accuracy <- function(x, y, ..., type = "confusion_matrix") {
         )) +
             ggplot2::geom_tile(color = "white", linewidth = 1.2) +
             ggplot2::geom_text(ggplot2::aes(label = Freq),
-                               color = "black",
-                               linewidth = 4.2, fontface = "bold"
+                color = "black",
+                size = 4.2, fontface = "bold"
             ) +
             ggplot2::scale_fill_gradient(
                 low = "#f1f3f4", high = "#1976d2",
@@ -1911,13 +2386,15 @@ plot.sits_accuracy <- function(x, y, ..., type = "confusion_matrix") {
                     face = "bold"
                 ),
                 axis.text.y = ggplot2::element_text(
-                    size = 11, face = "bold"),
+                    size = 11, face = "bold"
+                ),
                 axis.title = ggplot2::element_text(
                     size = 13, face = "bold",
                     margin = ggplot2::margin(t = 10)
                 ),
                 legend.title = ggplot2::element_text(
-                    size = 12, face = "bold"),
+                    size = 12, face = "bold"
+                ),
                 legend.text = ggplot2::element_text(size = 11),
                 panel.grid = ggplot2::element_blank(),
                 plot.margin = ggplot2::margin(20, 20, 20, 20)
@@ -1929,7 +2406,7 @@ plot.sits_accuracy <- function(x, y, ..., type = "confusion_matrix") {
             )
         graphics::plot(p)
     }
-    p
+    invisible(p)
 }
 #'
 #' @title  Plot confusion between clusters
@@ -2123,15 +2600,12 @@ plot.som_map <- function(x, y, ...,
         )
     }
 
-    # create a legend
-    leg <- cbind(
-        koh[["som_properties"]][["neuron_label"]],
-        koh[["som_properties"]][["paint_map"]]
-    )
+    # create a legend with one (label, color) pair per label
+    leg <- .som_legend(koh)
     graphics::legend(
         "bottomright",
-        legend = unique(leg[, 1L]),
-        col = unique(leg[, 2L]),
+        legend = leg[["label"]],
+        col = leg[["color"]],
         pch = 15L,
         pt.cex = 2L,
         cex = 1L,
@@ -2262,39 +2736,6 @@ plot.som_clean_samples <- function(x, ...) {
         ggplot2::ggtitle("Class noise detection")
     g
 }
-#' @title  Plot XGB model
-#' @name   plot.xgb_model
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#'
-#' @description Plots trees in an extreme gradient boosting model.
-#'
-#'
-#' @param  x             Object of class "xgb_model".
-#' @param  ...           Further specifications for \link{plot}.
-#' @param  tree_idx      Number of tree to be plotted
-#' @return               A plot
-#'
-#'
-#' @examples
-#' if (sits_run_examples()) {
-#'     # Retrieve the samples for Mato Grosso
-#'     # train an extreme gradient boosting
-#'     xgb_model <- sits_train(samples_modis_ndvi,
-#'         ml_method = sits_xgboost()
-#'     )
-#'     plot(xgb_model)
-#' }
-#' @export
-#'
-plot.xgb_model <- function(x, ...,
-                           tree_idx = 1) {
-    .check_is_sits_model(x)
-    # retrieve the XGB object from the environment
-    xgb <- .ml_model(x)
-    # plot the tree
-    p <- xgboost::xgb.plot.tree(model = xgb, tree_idx = tree_idx)
-    return(p)
-}
 #' @title  Plot Torch (deep learning) model
 #' @name   plot.torch_model
 #' @author Felipe Carvalho, \email{lipecaso@@gmail.com}
@@ -2334,13 +2775,22 @@ plot.torch_model <- function(x, y, ...) {
     # retrieve the model variables from the environment
     metrics_lst <- environment(model)[["torch_model"]][[model_vars]]
 
-    metrics_dfr <- .map_dfr(names(metrics_lst), function(name) {
-        met <- metrics_lst[[name]]
-
-        .map_dfr(met, tibble::as_tibble_row) |>
-            dplyr::mutate(epoch = seq_len(dplyr::n()), data = name) |>
-            tidyr::pivot_longer(cols = 1L:2L, names_to = "metric")
-    })
+    # transform to tibble
+    n_epochs <- length(metrics_lst$train)
+    n_data <- length(metrics_lst)
+    n_metrics <- length(metrics_lst$train[[1L]])
+    metrics_dfr <- dplyr::tibble(
+        epoch = rep(
+            rep(seq_along(metrics_lst$train), each = n_metrics),
+            times = n_data
+        ),
+        data = rep(names(metrics_lst), each = n_epochs * n_metrics),
+        metric = rep(names(metrics_lst$train[[1L]]), times = n_epochs * n_data),
+        value = c(
+            unlist(metrics_lst$train, use.names = FALSE),
+            unlist(metrics_lst$valid, use.names = FALSE)
+        )
+    )
 
     ggplot2::ggplot(metrics_dfr, ggplot2::aes(
         x = .data[["epoch"]],
@@ -2396,7 +2846,7 @@ plot.torch_model <- function(x, y, ...) {
 #' }
 #' @export
 #'
-plot.sits_model <- function(x, ...){
+plot.sits_model <- function(x, ...) {
     .message_warnings_function()
 }
 #' @title Make a kernel density plot of samples distances.
@@ -2534,4 +2984,76 @@ plot.sits_cluster <- function(x, ...,
         legend = .samples_labels(x)
     )
     invisible(dend)
+}
+
+
+#' @title Plot t-SNE results for sits models
+#' @name plot.sits_tsne
+#' @description
+#' Plots a t-SNE projection from a sits_tsne object, coloring samples by class labels.
+#'
+#' @param x Object of class \code{"sits_tsne"} returned by \code{sits_tsne()}.
+#' @param y Ignored (for S3 compatibility with \code{plot()} generic).
+#' @param palette Optional palette name understood by SITS' internal color utilities.
+#'   If \code{NULL}, uses the package default.
+#' @param ... Passed to \code{ggplot2::geom_point()} (e.g., \code{size}, \code{alpha}).
+#'
+#' @return (Invisibly) returns the ggplot object after drawing it.
+#' @export
+plot.sits_tsne <- function(x, y, palette = NULL, ...) {
+    .check_set_caller(".plot_sits_tsne")
+    .check_require_packages("ggplot2")
+    stopifnot(inherits(x, "sits_tsne"))
+    .check_null(x$tsne)
+    .check_null(x$tsne$Y)
+    .check_null(x$labels)
+    if (ncol(x$tsne$Y) < 2L) {
+        warning(.conf("messages", "sits_plot_tsne"))
+    }
+
+    # --- subtitle pieces: perplexity & rounds (if available) ---
+    perp <- tryCatch(x$tsne$perplexity, error = function(e) NULL)
+    rounds <- x$tsne$max_iter
+    if (is.null(rounds)) rounds <- x$tsne$iter
+    if (is.null(rounds) && !is.null(x$tsne$costs)) rounds <- length(x$tsne$costs)
+    subtitle_parts <- character(0)
+    subtitle_txt <- if (length(subtitle_parts)) paste(subtitle_parts, collapse = " \u00B7 ") else NULL
+
+    labels <- as.character(x$labels)
+
+    # Consistent SITS colors
+    class_levels <- sort(unique(labels))
+    colors_info <- .colors_get(
+        labels = class_levels,
+        legend = NULL,
+        palette = palette,
+        rev = FALSE
+    )
+    color_values <- if (is.list(colors_info) && !is.null(colors_info$colors)) colors_info$colors else colors_info
+
+    # Build plotting data
+    df_tsne <- data.frame(
+        X     = x$tsne$Y[, 1],
+        Y     = x$tsne$Y[, 2],
+        Class = factor(labels, levels = class_levels)
+    )
+
+    gp <- ggplot2::ggplot(
+        df_tsne,
+        ggplot2::aes(x = .data[["X"]], y = .data[["Y"]], color = .data[["Class"]])
+    ) +
+        ggplot2::geom_point(alpha = 0.7, size = 2, ...) +
+        ggplot2::scale_color_manual(values = color_values, drop = FALSE) +
+        ggplot2::theme_minimal() +
+        ggplot2::labs(
+            title    = "t-SNE Projection of SITS Model Embeddings",
+            subtitle = subtitle_txt,
+            x        = "t-SNE Dimension 1",
+            y        = "t-SNE Dimension 2",
+            color    = "Class"
+        ) +
+        ggplot2::guides(color = ggplot2::guide_legend(override.aes = list(alpha = 1, size = 3)))
+
+    print(gp)
+    invisible(gp)
 }

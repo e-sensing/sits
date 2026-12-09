@@ -13,15 +13,16 @@
 #'  implemented in C++. This pointer can then be used as input for the
 #'  `RcppSupersom`, `RcppBatchSupersom`, and `RcppParallelBatchSupersom`
 #'  functions.
-#' @param distance   Distance name. The possible values are `euclidean`
-#'                   and `dtw`.
+#' @param distance   Distance name. The possible values are `euclidean`,
+#'                   `dtw`, and `cosine`.
 #' @return           Shared pointer to a given distance function.
 .kohonen_get_distance <- function(distance) {
-    distance_fnc <- kohonen_dtw
-
-    if (distance == "euclidean") {
-        distance_fnc <- kohonen_euclidean
-    }
+    distance_fnc <- switch(distance,
+        euclidean = kohonen_euclidean,
+        cosine    = kohonen_cosine,
+        dtw       = kohonen_dtw,
+        kohonen_dtw
+    )
 
     distance_fnc()
 }
@@ -61,35 +62,6 @@
     res
 }
 
-#' @title Transform a Kohonen classes vector in a compatible classes matrix
-#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
-#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
-#' @noRd
-#' @keywords internal
-#' @note
-#'  The implementation of this function was adapted from the `kohonen` R
-#'  Package. The code is open-source, under the GPL license, and is available on
-#'  GitHub \url{https://github.com/rwehrens/kohonen}.
-#' @description
-#'  This auxiliary function transforms a vector of classes from a Kohonen map
-#'  object into a compatible matrix.
-#' @param yvec   Kohonen classes vector.
-#' @return       Classes matrix.
-.kohonen_classvec2classmat <- function(yvec) {
-    if (!is.factor(yvec)) {
-        yvec <- factor(yvec)
-    }
-
-    nclasses <- nlevels(yvec)
-
-    outmat <- matrix(0.0, length(yvec), nclasses)
-    dimnames(outmat) <- list(NULL, levels(yvec))
-
-    for (i in seq_len(nclasses)) {
-        outmat[which(as.integer(yvec) == i), i] <- 1L
-    }
-    outmat
-}
 
 #' @title Calculate distances between Kohonen objects weights.
 #' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
@@ -276,7 +248,7 @@
 #' @return           Complete kohonen object.
 .kohonen_supersom <- function(data,
                               grid = kohonen::somgrid(),
-                              distance = "dtw",
+                              distance = "euclidean",
                               rlen = 100L,
                               alpha = c(0.05, 0.01),
                               mode = NULL) {

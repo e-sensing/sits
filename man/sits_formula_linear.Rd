@@ -18,7 +18,8 @@ Provides a symbolic description of a fitting model.
 Tells the model to do a linear transformation of the input values.
 The `predictors_index` parameter informs the positions of fields
 corresponding to formula independent variables.
-If no value is given,  that all fields will be used as predictors.
+If `predictors_index` is NULL, all feature columns are used as predictors,
+that is, all columns except `sample_id` and `label`.
 }
 \examples{
 if (sits_run_examples()) {
@@ -26,7 +27,7 @@ if (sits_run_examples()) {
     # Retrieve the samples for Mato Grosso
     # train an SVM model
     ml_model <- sits_train(samples_modis_ndvi,
-        ml_method = sits_svm(formula = sits_formula_logref())
+        ml_method = sits_svm(formula = sits_formula_linear())
     )
     # classify the point
     point_ndvi <- sits_select(point_mt_6bands, bands = "NDVI")
@@ -37,6 +38,20 @@ if (sits_run_examples()) {
     plot(point_class)
 }
 }
+\seealso{
+Other machine learning:
+\code{\link[=sits_formula_logref]{sits_formula_logref()}},
+\code{\link[=sits_lightgbm]{sits_lightgbm()}},
+\code{\link[=sits_lighttae]{sits_lighttae()}},
+\code{\link[=sits_lstm_fcn]{sits_lstm_fcn()}},
+\code{\link[=sits_mlp]{sits_mlp()}},
+\code{\link[=sits_resnet]{sits_resnet()}},
+\code{\link[=sits_rfor]{sits_rfor()}},
+\code{\link[=sits_svm]{sits_svm()}},
+\code{\link[=sits_tae]{sits_tae()}},
+\code{\link[=sits_tempcnn]{sits_tempcnn()}},
+\code{\link[=sits_xgboost]{sits_xgboost()}}
+}
 \author{
 Gilberto Camara, \email{gilberto.camara@inpe.br}
 
@@ -44,3 +59,4 @@ Alexandre Ywata de Carvalho, \email{alexandre.ywata@ipea.gov.br}
 
 Rolf Simoes, \email{rolfsimoes@gmail.com}
 }
+\concept{machine learning}

@@ -83,38 +83,6 @@ test_that("Random Forest", {
     expect_s3_class(object = exported_rf, class = "randomForest")
 })
 
-test_that("Random Forest - Whittaker", {
-    samples_whit <- sits_filter(samples_modis_ndvi, filter = sits_whittaker())
-    rfor_model <- sits_train(samples_whit, sits_rfor(num_trees = 200))
-    point_ndvi <- sits_select(point_mt_6bands, bands = "NDVI")
-    point_whit <- sits_filter(point_ndvi, filter = sits_whittaker())
-    point_class <- sits_classify(
-        data = point_whit,
-        ml_model = rfor_model,
-        progress = FALSE
-    )
-
-    expect_true(all(point_class$predicted[[1]]$class %in%
-        sits_labels(samples_modis_ndvi)))
-    expect_true(nrow(sits_show_prediction(point_class)) == 17)
-})
-
-test_that("Random Forest - SGolay", {
-    samples_mt_sg <- sits_filter(samples_modis_ndvi, filter = sits_sgolay())
-    rfor_model <- sits_train(samples_mt_sg, sits_rfor(num_trees = 200))
-    point_ndvi <- sits_select(point_mt_6bands, bands = "NDVI")
-    point_sg <- sits_filter(point_ndvi, filter = sits_sgolay())
-    point_class <- sits_classify(
-        data = point_sg,
-        ml_model = rfor_model,
-        progress = FALSE
-    )
-
-    expect_true(all(point_class$predicted[[1]]$class %in%
-        sits_labels(samples_modis_ndvi)))
-    expect_true(nrow(sits_show_prediction(point_class)) == 17)
-})
-
 test_that("XGBoost", {
     model <- sits_train(
         samples_modis_ndvi,
@@ -149,8 +117,22 @@ test_that("LightGBM", {
     )
 
     expect_true(all(point_class$predicted[[1]]$class %in%
-                        sits_labels(samples_modis_ndvi)))
+        sits_labels(samples_modis_ndvi)))
     expect_true(nrow(sits_show_prediction(point_class)) == 17)
+    exported_lgb <- sits_model_export(model)
+    expect_s3_class(object = exported_lgb, class = "lgb.Booster")
+    # write the model to a file and read it back
+    rds_file <- tempfile(fileext = ".rds")
+    saveRDS(model, rds_file)
+    model_rds <- readRDS(rds_file)
+    unlink(rds_file)
+    expect_s3_class(
+        object = sits_model_export(model_rds), class = "lgb.Booster"
+    )
+    point_rds <- sits_classify(
+        data = point_ndvi, ml_model = model_rds, progress = FALSE
+    )
+    expect_identical(point_rds$predicted, point_class$predicted)
 })
 test_that("DL-MLP", {
     model <- sits_train(
@@ -167,7 +149,8 @@ test_that("DL-MLP", {
     point_class <- sits_classify(
         data = point_ndvi,
         ml_model = model,
-        progress = FALSE
+        progress = FALSE,
+        multicores = 1L
     )
 
     expect_true(all(point_class$predicted[[1]]$class %in%
@@ -185,6 +168,7 @@ test_that("DL-MLP", {
 })
 
 test_that("TempCNN model", {
+    set.seed(777)
     model <- sits_train(
         samples_modis_ndvi,
         sits_tempcnn(epochs = 10)
@@ -212,7 +196,7 @@ test_that("resnet model", {
     )
 
     point_ndvi <- sits_select(point_mt_6bands,
-                              bands = "NDVI"
+        bands = "NDVI"
     )
     point_class <-
         sits_classify(
@@ -222,13 +206,13 @@ test_that("resnet model", {
         )
 
     expect_true(all(point_class$predicted[[1]]$class %in%
-                        sits_labels(samples_modis_ndvi)))
+        sits_labels(samples_modis_ndvi)))
     expect_true(nrow(sits_show_prediction(point_class)) == 17)
 })
 test_that("LightTAE model", {
     model <- sits_train(
         samples_modis_ndvi,
-        sits_lighttae(epochs = 10)
+        sits_lighttae(epochs = 30)
     )
     point_ndvi <- sits_select(point_mt_6bands, bands = "NDVI")
 
@@ -247,7 +231,7 @@ test_that("LightTAE model", {
 test_that("PSETAE model", {
     model <- sits_train(
         samples_modis_ndvi,
-        sits_tae(epochs = 5)
+        sits_tae(epochs = 30)
     )
 
     point_ndvi <- sits_select(point_mt_6bands, bands = c("NDVI"))
@@ -279,7 +263,49 @@ test_that("FCN-LSTM model", {
         )
 
     expect_true(all(point_class$predicted[[1]]$class %in%
-                        sits_labels(samples_modis_ndvi)))
+        sits_labels(samples_modis_ndvi)))
+    expect_true(nrow(sits_show_prediction(point_class)) == 17)
+
+    # Forward-pass output dimensions: the model maps a batch of feature
+    # rows to a matrix with one probability column per label
+    features <- samples_modis_ndvi |>
+        sits_predictors() |>
+        sits_pred_features()
+    probs <- model(features)
+    expect_equal(nrow(probs), nrow(features))
+    expect_equal(ncol(probs), length(sits_labels(samples_modis_ndvi)))
+    expect_equal(colnames(probs), sits_labels(samples_modis_ndvi))
+})
+
+test_that("MAE encode model", {
+    encoder <- sits_pre_train(
+        samples_modis_ndvi,
+        sits_ssl_mae(epochs = 10)
+    )
+
+    train_samples <- sits_encode(
+        data = sits_sample(samples_modis_ndvi, frac = 0.6),
+        encoder = encoder,
+    )
+
+    model <- sits_train(
+        samples = train_samples,
+        ml_method = sits_rfor()
+    )
+
+    point_enc <- sits_encode(
+        data = sits_select(point_mt_6bands, bands = "NDVI"),
+        encoder = encoder
+    )
+
+    point_class <- sits_classify(
+        data = point_enc,
+        ml_model = model,
+        progress = FALSE
+    )
+
+    expect_true(all(point_class$predicted[[1]]$class %in%
+        sits_labels(samples_modis_ndvi)))
     expect_true(nrow(sits_show_prediction(point_class)) == 17)
 })
 
@@ -329,12 +355,11 @@ test_that("normalization new version", {
     # In new version only predictors can be normalized
     preds <- .predictors(cerrado_2classes)
 
-    # Now, 'norm1' is a normalized predictors
-    preds_norm <- .pred_normalize(preds, stats)
-
     # From predictors, get feature values
     values <- .pred_features(preds)
-    values_norm <- .pred_features(preds_norm)
+
+    # Now, 'norm1' is a normalized predictors
+    values_norm <- .pred_features_normalize(preds, stats)
 
     # Normalized data should have minimum value between
     #   0.0001 (inclusive) and abs(min(values))
@@ -346,4 +371,46 @@ test_that("normalization new version", {
 })
 test_that("ML errors", {
     expect_error(.ml_model("a"))
+})
+test_that("Torch training - seed", {
+    skip_if(!.torch_cpu_train(),
+            "torch training on a GPU is not reproducible")
+    .test_ml_train <- function(seed) {
+        sits_train(samples_modis_ndvi, sits_mlp(epochs = 3L, seed = seed))
+    }
+    .test_ml_run <- function(global, seed) {
+        set.seed(global)
+        model <- .test_ml_train(seed)
+        smp <- samples_modis_ndvi[1L:30L, ]
+        sits_classify(smp, model, progress = FALSE)[["predicted"]]
+    }
+    # the same seed under two global states
+    expect_identical(.test_ml_run(2L, 7L), .test_ml_run(1L, 7L))
+    # without seed, set.seed() repeats the training
+    expect_identical(.test_ml_run(4L, NULL), .test_ml_run(4L, NULL))
+    # with seed, the R generator is left as received
+    set.seed(3L)
+    before <- globalenv()[[".Random.seed"]]
+    invisible(.test_ml_train(7L))
+    expect_identical(globalenv()[[".Random.seed"]], before)
+})
+test_that("Torch training follows SITS_FORCE_CPU", {
+    skip_if_not(.torch_is_functional(), "torch is not functional")
+    local_mocked_bindings(
+        .torch_cuda_enabled = function() TRUE,
+        .torch_mps_enabled = function() FALSE
+    )
+    old <- Sys.getenv("SITS_FORCE_CPU", unset = NA)
+    on.exit(
+        if (is.na(old)) {
+            Sys.unsetenv("SITS_FORCE_CPU")
+        } else {
+            Sys.setenv(SITS_FORCE_CPU = old)
+        },
+        add = TRUE
+    )
+    Sys.setenv(SITS_FORCE_CPU = "TRUE")
+    expect_true(.torch_cpu_train())
+    Sys.unsetenv("SITS_FORCE_CPU")
+    expect_false(.torch_cpu_train())
 })

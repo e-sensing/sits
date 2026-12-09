@@ -20,7 +20,7 @@
 #'                        in WGS84;}
 #'                  \item{A named \code{vector} (\code{"xmin"}, \code{"xmax"},
 #'                        \code{"ymin"}, \code{"ymax"}) with XY coordinates
-#'                        in WGS84.}
+#'                        in the projection of the input cube.}
 #'                   }
 #' @param res        An integer value corresponds to the output
 #'                   spatial resolution of the images. Default is NULL.
@@ -64,6 +64,7 @@
 #' use one of:
 #' \itemize{
 #'      \item{A path to a shapefile with polygons;}
+#'      \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'      \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
 #'      \item{A \code{SpatExtent} object from \code{terra} package;}
 #'      \item{A named \code{vector} (\code{"lon_min"},
@@ -80,7 +81,7 @@
 #'     bdc_cube <- sits_cube(
 #'         source = "BDC",
 #'         collection = "CBERS-WFI-16D",
-#'         tiles = c("007004", "007005"),
+#'         tiles = "007005",
 #'         bands = c("B15", "CLOUD"),
 #'         start_date = "2018-01-01",
 #'         end_date = "2018-01-12"
@@ -91,8 +92,8 @@
 #'         output_dir = tempdir(),
 #'         roi = c(
 #'             lon_min = -46.5,
-#'             lat_min = -45.5,
-#'             lon_max = -15.5,
+#'             lat_min = -15.5,
+#'             lon_max = -45.5,
 #'             lat_max = -14.6
 #'         ),
 #'         multicores = 2L,
@@ -100,6 +101,7 @@
 #'     )
 #' }
 #'
+#' @family data cube management
 #' @export
 sits_cube_copy <- function(cube,
                            roi = NULL,
@@ -143,16 +145,14 @@ sits_cube_copy <- function(cube,
     # Check progress
     progress <- .message_progress(progress)
     # Prepare parallel processing
-    .parallel_start(workers = multicores)
-    on.exit(.parallel_stop(), add = TRUE)
-    # Adjust tile system name
-    cube <- .cube_convert_tile_name(cube)
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
     # Update token (for big tiffs and slow networks)
     cube <- .cube_token_generator(cube)
     # Create assets as jobs
     cube_assets <- .cube_split_assets(cube)
     # Process each tile sequentially
-    cube_assets <- .jobs_map_parallel_dfr(cube_assets, function(asset) {
+    local_assets <- .jobs_map_parallel(cube_assets, function(asset) {
         # Manage s2 geometry
         # hold s2 status
         s2_status <- sf::sf_use_s2()
@@ -169,6 +169,13 @@ sits_cube_copy <- function(cube,
             output_dir = output_dir
         )
     }, progress = progress)
+    # Assets that exhausted their download attempts come back as `NULL`. Report
+    # them so users at least stay aware about the issues
+    .message_warnings_cube_copy_missing(
+        cube_assets[purrr::map_lgl(local_assets, is.null), ]
+    )
+    # Bind all assets
+    cube_assets <- dplyr::bind_rows(local_assets)
     # Check and return
     .check_empty_data_frame(cube_assets)
     # Merge tiles
@@ -181,7 +188,7 @@ sits_cube_copy <- function(cube,
         # (before the command below, `cube_assets` contains multiple rows to
         # the same tile)
         cube_assets <- cube_assets |>
-            dplyr::select( -dplyr::all_of("labels")) |>
+            dplyr::select(-dplyr::all_of("labels")) |>
             dplyr::group_by(
                 .data[["tile"]], .data[["satellite"]], .data[["sensor"]]
             ) |>
@@ -197,8 +204,6 @@ sits_cube_copy <- function(cube,
     }
     # Update assets class
     class(cube_assets) <- class(cube)
-    # Revert tile system name
-    cube_assets <- .cube_revert_tile_name(cube_assets)
     # Flush token
     .cube_token_flush(cube_assets)
 }

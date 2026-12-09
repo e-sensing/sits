@@ -25,10 +25,12 @@ sits_uncertainty(cube, ...)
   cube,
   ...,
   type = "entropy",
+  agg_method = "mean",
   multicores = 2L,
   memsize = 4L,
   output_dir,
-  version = "v1"
+  version = "v1",
+  progress = TRUE
 )
 
 \method{sits_uncertainty}{raster_cube}(cube, ...)
@@ -52,6 +54,9 @@ sits_uncertainty(cube, ...)
 multiple tests).}
 
 \item{progress}{Check progress bar?}
+
+\item{agg_method}{Aggregation method for probabilities.
+One of "mean" (default) or "median".}
 }
 \value{
 An uncertainty data cube
@@ -110,6 +115,19 @@ Monarch, Robert Munro. Human-in-the-Loop Machine Learning:
 Active learning and annotation for human-centered AI. Simon and Schuster,
 2021.
 }
+\seealso{
+Other classification:
+\code{\link[=sits_classify]{sits_classify()}},
+\code{\link[=sits_clean]{sits_clean()}},
+\code{\link[=sits_combine_predictions]{sits_combine_predictions()}},
+\code{\link[=sits_get_class]{sits_get_class()}},
+\code{\link[=sits_get_probs]{sits_get_probs()}},
+\code{\link[=sits_label_classification]{sits_label_classification()}},
+\code{\link[=sits_reclassify]{sits_reclassify()}},
+\code{\link[=sits_show_prediction]{sits_show_prediction()}},
+\code{\link[=sits_smooth]{sits_smooth()}},
+\code{\link[=sits_variance]{sits_variance()}}
+}
 \author{
 Gilberto Camara, \email{gilberto.camara@inpe.br}
 
@@ -117,3 +135,4 @@ Rolf Simoes, \email{rolfsimoes@gmail.com}
 
 Alber Sanchez, \email{alber.ipia@inpe.br}
 }
+\concept{classification}

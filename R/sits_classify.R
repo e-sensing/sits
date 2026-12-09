@@ -9,8 +9,8 @@
 #' This function classifies a set of time series or data cube using
 #' a trained model prediction model created by \code{\link[sits]{sits_train}}.
 #'
-#' The \code{sits_classify} function takes three types of data as input
-#'    and produce there types of output. Users should call
+#' The \code{sits_classify} function takes three types of input
+#'    and produces three types of output. Users should call
 #'    \code{\link[sits]{sits_classify}} but be aware that the parameters
 #'    are different for each type of input.
 #' \itemize{
@@ -27,8 +27,8 @@
 #'    vector data cubes. Vector data cubes are produced when
 #'    closed regions are obtained from raster data cubes using
 #'    \code{\link[sits]{sits_segment}}. Classification of a vector
-#'    data cube produces a vector data structure with additional
-#'    columns expressing the class probabilities for each object.
+#'    data cube is done in pixel mode. Segment information is
+#'    used when running \code{\link[sits]{sits_smooth}}.
 #'    Probability cubes for vector data cubes
 #'    are objects of class "probs_vector_cube".}
 #'    }
@@ -84,8 +84,10 @@
 #'    Please refer to the sits documentation available in
 #'    \url{https://e-sensing.github.io/sitsbook/} for detailed examples.
 #'
+#' @family classification
 #' @export
 sits_classify <- function(data, ml_model, ...) {
+    .check_set_caller("sits_classify")
     UseMethod("sits_classify", data)
 }
 
@@ -100,11 +102,12 @@ sits_classify <- function(data, ml_model, ...) {
 #' @param  ml_model          R model trained by \code{\link[sits]{sits_train}}
 #'                           (closure of class "sits_model")
 #' @param  ...               Other parameters for specific functions.
-#' @param  filter_fn         Smoothing filter to be applied - optional
-#'                           (closure containing object of class "function").
 #' @param  impute_fn         Imputation function to remove NA.
 #' @param  multicores        Number of cores to be used for classification
 #'                           (integer, min = 1, max = 2048).
+#' @param  threads           Number of torch threads in this process
+#'                           (integer, or NULL to use the available CPUs).
+#'                           Ignored when torch has no OpenMP (macOS).
 #' @param  gpu_memory        Memory available in GPU in GB (default = 4)
 #' @param  batch_size        Batch size for GPU classification.
 #' @param  progress          Logical: Show progress bar?
@@ -112,12 +115,6 @@ sits_classify <- function(data, ml_model, ...) {
 #' @return                   Time series with predicted labels for
 #'                           each point (tibble of class "sits").
 #' @note
-#'    Parameter \code{filter_fn} specifies a smoothing filter
-#'    to be applied to each time series for reducing noise. Currently, options
-#'    are Savitzky-Golay (see \code{\link[sits]{sits_sgolay}}) and Whittaker
-#'    (see \code{\link[sits]{sits_whittaker}}) filters. Note that this
-#'    parameter should also have been applied to the training set to obtain
-#'    the model.
 #'
 #'    Parameter \code{impute_fn} defines a 1D function that will be used
 #'    to interpolate NA values in each time series. Currently sits supports
@@ -165,9 +162,9 @@ sits_classify <- function(data, ml_model, ...) {
 sits_classify.sits <- function(data,
                                ml_model,
                                ...,
-                               filter_fn = NULL,
                                impute_fn = impute_linear(),
                                multicores = 2L,
+                               threads = NULL,
                                gpu_memory = 4L,
                                batch_size = 2L^gpu_memory,
                                progress = TRUE) {
@@ -178,18 +175,32 @@ sits_classify.sits <- function(data,
     .check_is_sits_model(ml_model)
     .check_model_has_stats(ml_model)
     .check_int_parameter(multicores, min = 1L, max = 2048L)
+    .check_int_parameter(threads, min = 1L, allow_null = TRUE)
     progress <- .message_progress(progress)
     .check_function(impute_fn)
-    .check_filter_fn(filter_fn)
+        # Check torch version model compatibility
+    if (.ml_is_torch_model(ml_model)) {
+        .check_torch_model_version(ml_model)
+    }
     # save batch_size for later use
     sits_env[["batch_size"]] <- batch_size
     # Update multicores
+    multicores2 <- multicores
     multicores <- .ml_update_multicores(ml_model, multicores)
+    if (multicores != multicores2) {
+        .parallel_force_multicores(multicores)
+        on.exit(.parallel_force_multicores()) # restore to default
+    }
+    # torch starts one thread per visible core; set after the on.exit()
+    # above, which has no add = TRUE and would drop this one
+    if (.ml_is_torch_model(ml_model)) {
+        old_threads <- .torch_set_threads(threads)
+        on.exit(.torch_set_threads(old_threads), add = TRUE)
+    }
     # Do classification
     .classify_ts(
         samples = data,
         ml_model = ml_model,
-        filter_fn = filter_fn,
         impute_fn = impute_fn,
         multicores = multicores,
         gpu_memory = gpu_memory,
@@ -217,8 +228,6 @@ sits_classify.sits <- function(data,
 #' @param  exclusion_mask    Areas to be excluded from the classification
 #'                           process. It can be defined by a sf object or by a
 #'                           shapefile.
-#' @param  filter_fn         Smoothing filter to be applied - optional
-#'                           (closure containing object of class "function").
 #' @param  impute_fn         Imputation function to remove NA.
 #' @param  start_date        Starting date for the classification
 #'                           (Date in YYYY-MM-DD format).
@@ -228,8 +237,16 @@ sits_classify.sits <- function(data,
 #'                           (integer, min = 1, max = 16384).
 #' @param  multicores        Number of cores to be used for classification
 #'                           (integer, min = 1, max = 2048).
+#' @param  threads           Number of torch threads in this process
+#'                           (integer, or NULL to use the available CPUs).
+#'                           Ignored when torch has no OpenMP (macOS).
 #' @param  gpu_memory        Memory available in GPU in GB (default = 4)
 #' @param  batch_size        Batch size for GPU classification.
+#' @param  block_size        Size of the block read and written by each worker.
+#'                           An named vector with \code{c(nrows, ncols)}.
+#'                           Default is \code{NULL}, which computes an optimal
+#'                           block size from \code{memsize}, \code{multicores}
+#'                           and the internal block size of the raster files.
 #' @param  output_dir        Directory for output file.
 #' @param  version           Version of the output.
 #' @param  verbose           Logical: print information about processing time?
@@ -243,18 +260,15 @@ sits_classify.sits <- function(data,
 #' @note
 #'  The \code{roi} parameter defines a region of interest. Either:
 #'    \enumerate{
-#'    \item{A path to a shapefile with polygons;}
+#'    \item{A path to a shapefile ("shp") with polygons;}
+#'    \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'    \item{An \code{sf} object with POLYGON or MULTIPOLYGON geometry;}
+#'    \item{A \code{SpatExtent} object from \code{terra} package;}
 #'    \item{A named XY vector (\code{xmin}, \code{xmax}, \code{ymin},
-#'         \code{ymax}) in WGS84;}
+#'         \code{ymax}) in XY coordinates;}
 #'    \item{A name lat/long vector (\code{lon_min}, \code{lon_max},
 #'          \code{lat_min}, \code{lat_max}); }
 #'    }
-#'
-#'    Parameter \code{filter_fn} parameter specifies a smoothing filter
-#'    to be applied to each time series for reducing noise. Currently, options
-#'    are Savitzky-Golay (see \code{\link[sits]{sits_sgolay}}) and Whittaker
-#'    (see \code{\link[sits]{sits_whittaker}}) filters.
 #'
 #'    Parameter \code{impute_fn} defines a 1D function that will be used
 #'    to interpolate NA values in each time series. Currently sits supports
@@ -270,12 +284,22 @@ sits_classify.sits <- function(data,
 #'    Either a path to a shapefile with polygons or
 #'    a \code{sf} object with POLYGON or MULTIPOLYGON geometry;
 #'
-#'    When using a GPU for deep learning, \code{gpu_memory} indicates the
-#'    memory of the graphics card which is available for processing.
-#'    The parameter \code{batch_size} defines the size of the matrix
-#'    (measured in number of rows) which is sent to the GPU for classification.
-#'    Users can test different values of \code{batch_size} to
-#'    find out which one best fits their GPU architecture.
+#'    Parameter \code{block_size} overrides the block partitioning that
+#'    \code{sits} computes automatically. It is intended for experienced
+#'    users. The default \code{NULL} is appropriate in nearly all cases.
+#'
+#'    When using a GPU for deep learning, the parameter \code{batch_size}
+#'    defines the size of the matrix (measured in number of rows) which is
+#'    sent to the GPU in each forward pass. This is what bounds the GPU
+#'    memory used: a data cube block is read and written as a whole, but is
+#'    sent to the model in slices of \code{batch_size} rows, so that only
+#'    one slice is held in the graphics card at a time.
+#'
+#'    Do not confuse this parameter with the \code{batch_size} used to
+#'    train a model, which is much smaller. Values in the order of
+#'    \code{2^15} are a good starting point; larger values increase
+#'    throughput at the cost of GPU memory. If the requested value does not
+#'    fit, \code{sits} splits it and retries, reporting a warning.
 #'
 #'    It is not possible to have an exact idea of the size of Deep Learning
 #'    models in GPU memory, as the complexity of the model and factors
@@ -287,7 +311,7 @@ sits_classify.sits <- function(data,
 #'    aware that these chips share memory between the GPU and the CPU.
 #'    Tests indicate that the \code{memsize}
 #'    should be set to half to the total memory and the \code{batch_size}
-#'    parameter should be a small number (we suggest the value of 64).
+#'    parameter should use the default value.
 #'    Be aware that increasing these parameters may lead to memory
 #'    conflicts.
 #'
@@ -325,14 +349,15 @@ sits_classify.raster_cube <- function(data,
                                       ml_model, ...,
                                       roi = NULL,
                                       exclusion_mask = NULL,
-                                      filter_fn = NULL,
                                       impute_fn = impute_linear(),
                                       start_date = NULL,
                                       end_date = NULL,
                                       memsize = 8L,
                                       multicores = 2L,
+                                      threads = NULL,
                                       gpu_memory = 4L,
-                                      batch_size = 2L^gpu_memory,
+                                      batch_size = 1000*gpu_memory,
+                                      block_size = NULL,
                                       output_dir,
                                       version = "v1",
                                       verbose = FALSE,
@@ -344,19 +369,28 @@ sits_classify.raster_cube <- function(data,
     .check_cube_is_regular(data)
     .check_is_sits_model(ml_model)
     .check_model_has_stats(ml_model)
-    .check_int_parameter(memsize, min = 1L)
+    .check_num_parameter(memsize, exclusive_min = 0)
     .check_int_parameter(multicores, min = 1L)
+    .check_int_parameter(threads, min = 1L, allow_null = TRUE)
     .check_int_parameter(gpu_memory, min = 1L)
+    .check_batch_size(batch_size)
+    .check_block_size(block_size, data)
     .check_output_dir(output_dir)
     # preconditions - impute and filter functions
     .check_function(impute_fn)
-    .check_filter_fn(filter_fn)
     # version is case-insensitive in sits
     version <- .message_version(version)
     # documentation mode? progress is FALSE
     progress <- .message_progress(progress)
     # documentation mode? verbose is FALSE
     verbose <- .message_verbose(verbose)
+    # Check torch version model compatibility
+    if (.ml_is_torch_model(ml_model)) {
+        .check_torch_model_version(ml_model)
+        # torch starts one thread per visible core, many more than the quota
+        old_threads <- .torch_set_threads(threads)
+        on.exit(.torch_set_threads(old_threads), add = TRUE)
+    }
     # Spatial filter
     if (.has(roi)) {
         roi <- .roi_as_sf(roi)
@@ -372,7 +406,8 @@ sits_classify.raster_cube <- function(data,
     data <- .cube_filter_interval(
         cube = data, start_date = start_date, end_date = end_date
     )
-    # save batch_size for later use
+    # save multicores and batch size for later usage
+    sits_env[["multicores"]] <- multicores
     sits_env[["batch_size"]] <- batch_size
 
     # Retrieve the samples from the model
@@ -393,9 +428,12 @@ sits_classify.raster_cube <- function(data,
     # get non-base bands
     bands <- setdiff(.ml_bands(ml_model), base_bands)
 
-    # Update multicores for models with internal parallel processing
-    multicores <- .ml_update_multicores(ml_model, multicores)
-
+    # Set the processing bloat
+    if (.ml_is_torch_model(ml_model) && .torch_gpu_classification()) {
+        proc_bloat <- .conf("processing_bloat_gpu")
+    } else {
+        proc_bloat <- .conf("processing_bloat_cpu")
+    }
     # The following functions define optimal parameters for parallel processing
     # Get block size
     block <- .raster_file_blocksize(.raster_open_rast(.tile_path(data)))
@@ -412,7 +450,7 @@ sits_classify.raster_cube <- function(data,
                 )
         ),
         nbytes = 8,
-        proc_bloat = .conf("processing_bloat")
+        proc_bloat = proc_bloat
     )
     # Update multicores parameter based on size of a single block
     multicores <- .jobs_max_multicores(
@@ -421,28 +459,64 @@ sits_classify.raster_cube <- function(data,
         multicores = multicores
     )
     # Update block parameter based on the size of memory and number of cores
+    # When ROI is provided, use the effective area (tile ∩ ROI) in pixels so
+    # that a small ROI is processed in a single chunk when it fits in memory.
     block <- .jobs_optimal_block(
         job_block_memsize = job_block_memsize,
         block = block,
-        image_size = .tile_size(.tile(data)),
+        image_size = .tile_effective_size(.tile(data), roi = roi),
         memsize = memsize,
         multicores = multicores
     )
+    # Get provided block size if is not null
+    block <- .default(block_size, block)
+    # Update multicores for models with internal parallel processing
+    model_multicores <- .ml_update_multicores(ml_model, multicores)
+    if (model_multicores != multicores) {
+        multicores <- model_multicores
+        .parallel_force_multicores(multicores)
+        on.exit(.parallel_force_multicores(), add = TRUE)
+    }
     # Prepare parallel processing
-    .parallel_start(
-        workers = multicores, log = verbose,
+    started <- .parallel_start(
+        workers = multicores,
+        export_vars = "ml_model",
+        log = verbose,
         output_dir = output_dir
     )
-    on.exit(.parallel_stop(), add = TRUE)
+    on.exit(.parallel_stop(
+        started = started,
+        cleanup_vars = "ml_model"
+    ), add = TRUE)
+    # the log starts with the cluster, so the call is logged from here
+    .debug_log(event = "start_call", key = "tiles", value = nrow(data))
+    # runs after the cluster stops, so the call holds its whole time
+    on.exit(
+        .debug_log(event = "end_call", key = "tiles", value = nrow(data)),
+        add = TRUE
+    )
     # Show processing time information
     start_time <- .classify_verbose_start(verbose, block)
     on.exit(.classify_verbose_end(verbose, start_time), add = TRUE)
     # Classification
-    # Process each tile sequentially
-    .cube_foreach_tile(data, function(tile) {
-        # Classify the data
-        .classify_tile(
-            tile = tile,
+    # Load torch model in GPU if applicable
+    if (.ml_is_torch_model(ml_model) && .torch_gpu_classification()) {
+        # Loading model weights in GPU
+        .torch_model_to_device(ml_model)
+        # Clean GPU memory allocation on exit
+        on.exit(.ml_gpu_clean(ml_model), add = TRUE)
+    }
+    if (.ml_is_torch_model(ml_model) && .torch_gpu_classification()) {
+        # One dataloader for all tiles, so its workers start once per call
+        tiles <- .classify_tiles_gpu(
+            tiles = data,
+            out_files = slider::slide_chr(data, function(tile) {
+                .classify_out_file(
+                    tile = tile,
+                    version = version,
+                    output_dir = output_dir
+                )
+            }),
             out_band = "probs",
             bands = bands,
             base_bands = base_bands,
@@ -450,28 +524,50 @@ sits_classify.raster_cube <- function(data,
             block = block,
             roi = roi,
             exclusion_mask = exclusion_mask,
-            filter_fn = filter_fn,
             impute_fn = impute_fn,
             output_dir = output_dir,
             version = version,
             verbose = verbose,
             progress = progress
         )
-    })
+    } else {
+        return(
+            .classify_tiles_cpu(
+                tiles = data,
+                out_band = "probs",
+                bands = bands,
+                base_bands = base_bands,
+                ml_model = ml_model,
+                block = block,
+                roi = roi,
+                exclusion_mask = exclusion_mask,
+                impute_fn = impute_fn,
+                output_dir = output_dir,
+                version = version,
+                verbose = verbose,
+                progress = progress
+            )
+        )
+    }
+    .map_dfr(tiles, identity)
 }
 #' @title   Classify a segmented data cube
 #' @name sits_classify.vector_cube
 #' @description
-#' This function is called when the input is a vector data cube.
-#' Vector data cubes are produced when closed regions are obtained
-#' from raster data cubes using
-#' \code{\link[sits]{sits_segment}}. Classification of a vector
-#' data cube produces a vector data structure with additional
-#' columns expressing the class probabilities for each segment.
-#' Probability cubes for vector data cubes
-#' are objects of class "probs_vector_cube".
+#' This function is called when the input is a vector data cube
+#' (produced by \code{\link[sits]{sits_segment}}).
+#' It follows the standard raster classification workflow: the temporal
+#' model is applied to produce pixel-level probabilities, and the
+#' associated vector support (\code{vector_info}) is preserved in the
+#' output. The result is a \code{vector_cube + probs_cube}, which can
+#' then be passed to \code{\link[sits]{sits_label_classification}} for
+#' segment-based labeling.
 #'
-#' @param  data              Data cube (tibble of class "raster_cube")
+#' Segment-level aggregation is no longer performed by
+#' \code{sits_classify}. Use \code{sits_label_classification()} to
+#' aggregate pixel probabilities inside segments and assign classes.
+#'
+#' @param  data              Data cube (tibble of class "vector_cube")
 #' @param  ml_model          R model trained by \code{\link[sits]{sits_train}}
 #'                           (closure of class "sits_model")
 #' @param  ...               Other parameters for specific functions.
@@ -480,8 +576,9 @@ sits_classify.raster_cube <- function(data,
 #'                           ("xmin", "xmax", "ymin", "ymax") or
 #'                           named lat/long values
 #'                           ("lon_min", "lat_min", "lon_max", "lat_max").
-#' @param  filter_fn         Smoothing filter to be applied - optional
-#'                           (closure containing object of class "function").
+#' @param  exclusion_mask    Areas to be excluded from the classification
+#'                           process. It can be defined by a sf object or by a
+#'                           shapefile.
 #' @param  impute_fn         Imputation function to remove NA.
 #' @param  start_date        Starting date for the classification
 #'                           (Date in YYYY-MM-DD format).
@@ -491,34 +588,44 @@ sits_classify.raster_cube <- function(data,
 #'                           (integer, min = 1, max = 16384).
 #' @param  multicores        Number of cores to be used for classification
 #'                           (integer, min = 1, max = 2048).
+#' @param  threads           Number of torch threads in this process
+#'                           (integer, or NULL to use the available CPUs).
+#'                           Ignored when torch has no OpenMP (macOS).
 #' @param  gpu_memory        Memory available in GPU in GB (default = 4)
 #' @param  batch_size        Batch size for GPU classification.
-#' @param  n_sam_pol         Number of time series per segment to be classified
-#'                           (integer, min = 10, max = 50).
+#' @param  block_size        Size of the block read and written by each worker.
+#'                           An named vector with \code{c(nrows, ncols)}.
+#'                           Default is \code{NULL}, which computes an optimal
+#'                           block size from \code{memsize}, \code{multicores}
+#'                           and the internal block size of the raster files.
+#' @param  n_sam_pol         Deprecated. Segment-level classification is no
+#'                           longer performed by \code{sits_classify()}.
+#'                           Use \code{sits_label_classification()} for
+#'                           segment-based labeling.
 #' @param  output_dir        Directory for output file.
 #' @param  version           Version of the output.
 #' @param  verbose           Logical: print information about processing time?
 #' @param  progress          Logical: Show progress bar?
 #'
-#' @return                   Vector data cube with probabilities for each class
-#'                           included in new columns of the tibble.
-#'                           (tibble of class "probs_vector_cube").
+#' @return                   Probability cube with associated vector support
+#'                           (tibble of class "vector_cube" + "probs_cube").
+#'                           Contains pixel-level probabilities and preserves
+#'                           \code{vector_info} for segment-based labeling.
 #'
 #' @note
 #' The \code{roi} parameter defines a region of interest. Either:
 #'    \enumerate{
 #'    \item{A path to a shapefile with polygons;}
+#'    \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
 #'    \item{An \code{sf} object with POLYGON or MULTIPOLYGON geometry;}
+#'    \item{A \code{SpatExtent} object from \code{terra} package;}
+#'    \item{A \code{bbox}} object produced by \code{sits_bbox};
 #'    \item{A named XY vector (\code{xmin}, \code{xmax}, \code{ymin},
-#'         \code{ymax}) in WGS84;}
+#'         \code{ymax}) in XY coordinates;}
 #'    \item{A name lat/long vector (\code{lon_min}, \code{lon_max},
 #'          \code{lat_min}, \code{lat_max}); }
 #'    }
 #'
-#'    Parameter \code{filter_fn} parameter specifies a smoothing filter
-#'    to be applied to each time series for reducing noise. Currently, options
-#'    are Savitzky-Golay (see \code{\link[sits]{sits_sgolay}}) and Whittaker
-#'    (see \code{\link[sits]{sits_whittaker}}) filters.
 #'
 #'    Parameter \code{impute_fn} defines a 1D function that will be used
 #'    to interpolate NA values in each time series. Currently sits supports
@@ -529,17 +636,22 @@ sits_classify.raster_cube <- function(data,
 #'    for classification, while \code{multicores}  defines the number of cores
 #'    used for processing. We recommend using as much memory as possible.
 #'
-#'    For classifying vector data cubes created by
-#'    \code{\link[sits]{sits_segment}},
-#'    \code{n_sam_pol} controls is the number of time series to be
-#'    classified per segment.
+#'    Parameter \code{block_size} overrides the block partitioning that
+#'    \code{sits} computes automatically. It is intended for experienced
+#'    users. The default \code{NULL} is appropriate in nearly all cases.
 #'
-#'    When using a GPU for deep learning, \code{gpu_memory} indicates the
-#'    memory of the graphics card which is available for processing.
-#'    The parameter \code{batch_size} defines the size of the matrix
-#'    (measured in number of rows) which is sent to the GPU for classification.
-#'    Users can test different values of \code{batch_size} to
-#'    find out which one best fits their GPU architecture.
+#'    When using a GPU for deep learning, the parameter \code{batch_size}
+#'    defines the size of the matrix (measured in number of rows) which is
+#'    sent to the GPU in each forward pass. This is what bounds the GPU
+#'    memory used: a data cube block is read and written as a whole, but is
+#'    sent to the model in slices of \code{batch_size} rows, so that only
+#'    the activations of one slice are held in the graphics card at a time.
+#'
+#'    Do not confuse this parameter with the \code{batch_size} used to
+#'    train a model, which is much smaller. Values in the order of
+#'    \code{2^15} are a good starting point; larger values increase
+#'    throughput at the cost of GPU memory. If the requested value does not
+#'    fit, \code{sits} splits it and retries, reporting a warning.
 #'
 #'    It is not possible to have an exact idea of the size of Deep Learning
 #'    models in GPU memory, as the complexity of the model and factors
@@ -561,7 +673,6 @@ sits_classify.raster_cube <- function(data,
 #' if (sits_run_examples()) {
 #'     # train a random forest model
 #'     rf_model <- sits_train(samples_modis_ndvi, ml_method = sits_rfor)
-#'     # Example of classification of a data cube
 #'     # create a data cube from local files
 #'     data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
 #'     cube <- sits_cube(
@@ -580,21 +691,18 @@ sits_classify.raster_cube <- function(data,
 #'         ),
 #'         output_dir = tempdir()
 #'     )
-#'     # Create a classified vector cube
+#'     # Classify: produces vector_cube + probs_cube
 #'     probs_segs <- sits_classify(
 #'         data = segments,
 #'         ml_model = rf_model,
 #'         output_dir = tempdir(),
-#'         multicores = 4,
-#'         n_sam_pol = 15,
 #'         version = "segs"
 #'     )
-#'     # Create a labelled vector cube
+#'     # Label using segment-based aggregation
 #'     class_segs <- sits_label_classification(
 #'         cube = probs_segs,
+#'         label_method = "mean",
 #'         output_dir = tempdir(),
-#'         multicores = 2,
-#'         memsize = 4,
 #'         version = "segs_classify"
 #'     )
 #'     # plot class_segs
@@ -604,44 +712,64 @@ sits_classify.raster_cube <- function(data,
 sits_classify.vector_cube <- function(data,
                                       ml_model, ...,
                                       roi = NULL,
-                                      filter_fn = NULL,
+                                      exclusion_mask = NULL,
                                       impute_fn = impute_linear(),
                                       start_date = NULL,
                                       end_date = NULL,
                                       memsize = 8L,
                                       multicores = 2L,
+                                      threads = NULL,
                                       gpu_memory = 4L,
-                                      batch_size = 2L^gpu_memory,
+                                      batch_size = 1000*gpu_memory,
+                                      block_size = NULL,
                                       output_dir,
                                       version = "v1",
-                                      n_sam_pol = 15L,
+                                      n_sam_pol = NULL,
                                       verbose = FALSE,
                                       progress = TRUE) {
     # set caller for error messages
-    .check_set_caller("sits_classify_segs")
+    .check_set_caller("sits_classify_vector_cube")
+    # Deprecation warning for n_sam_pol
+    if (.has(n_sam_pol)) {
+        warning(.conf("messages", "sits_classify_n_sam_pol_deprecated"),
+            call. = FALSE
+        )
+    }
     # preconditions
     .check_is_vector_cube(data)
+    .check_cube_is_regular(data)
     .check_is_sits_model(ml_model)
     .check_model_has_stats(ml_model)
-    .check_int_parameter(n_sam_pol, min = 5L, allow_null = TRUE)
     .check_int_parameter(memsize, min = 1L, max = 16384L)
     .check_int_parameter(multicores, min = 1L, max = 2048L)
+    .check_int_parameter(threads, min = 1L, allow_null = TRUE)
+    .check_int_parameter(gpu_memory, min = 1L)
+    .check_batch_size(batch_size)
+    .check_block_size(block_size, data)
     .check_output_dir(output_dir)
     # preconditions - impute and filter functions
     .check_function(impute_fn)
-    .check_filter_fn(filter_fn)
     # version is case-insensitive in sits
     version <- .message_version(version)
     # documentation mode? progress is FALSE
     progress <- .message_progress(progress)
-
-    # save GPU memory info for later use
-    sits_env[["batch_size"]] <- batch_size
-
+    # documentation mode? verbose is FALSE
+    verbose <- .message_verbose(verbose)
+    # Check torch version model compatibility
+    if (.ml_is_torch_model(ml_model)) {
+        .check_torch_model_version(ml_model)
+        # torch starts one thread per visible core, many more than the quota
+        old_threads <- .torch_set_threads(threads)
+        on.exit(.torch_set_threads(old_threads), add = TRUE)
+    }
     # Spatial filter
     if (.has(roi)) {
         roi <- .roi_as_sf(roi)
         data <- .cube_filter_spatial(cube = data, roi = roi)
+    }
+    # Exclusion mask
+    if (.has(exclusion_mask)) {
+        exclusion_mask <- .mask_as_sf(exclusion_mask)
     }
     # Temporal filter
     start_date <- .default(start_date, .cube_start_date(data))
@@ -649,27 +777,51 @@ sits_classify.vector_cube <- function(data,
     data <- .cube_filter_interval(
         cube = data, start_date = start_date, end_date = end_date
     )
-    # Check if cube has a base band
+    # save multicores and batch size for later usage
+    sits_env[["multicores"]] <- multicores
+    sits_env[["batch_size"]] <- batch_size
+
+    # Retrieve the samples from the model
+    samples <- .ml_samples(ml_model)
+    # Do the samples and tile match their timeline length?
+    .check_match_timeline(samples = samples, tile = data)
+    # Do the samples and tile match their bands?
+    .check_match_bands(samples = samples, tile = data)
+
+    # By default, base bands is null.
     base_bands <- NULL
     if (.cube_is_base(data)) {
+        # Get base bands
         base_bands <- intersect(
             .ml_bands(ml_model), .cube_bands(.cube_base_info(data))
         )
     }
     # get non-base bands
     bands <- setdiff(.ml_bands(ml_model), base_bands)
-    # Update multicores for models with internal parallel processing
-    multicores <- .ml_update_multicores(ml_model, multicores)
 
+    # Set the processing bloat
+    if (.ml_is_torch_model(ml_model) && .torch_gpu_classification()) {
+        proc_bloat <- .conf("processing_bloat_gpu")
+    } else {
+        proc_bloat <- .conf("processing_bloat_cpu")
+    }
     # The following functions define optimal parameters for parallel processing
     # Get block size
     block <- .raster_file_blocksize(.raster_open_rast(.tile_path(data)))
     # Check minimum memory needed to process one block
     job_block_memsize <- .jobs_block_memsize(
-        block_size = .block_size(block = block, overlap = 0L),
-        npaths = length(.tile_paths(data)) + length(.ml_labels(ml_model)),
-        nbytes = 8L,
-        proc_bloat = .conf("processing_bloat")
+        block_size = .block_size(block = block, overlap = 0),
+        npaths = (
+            length(.tile_paths(data, bands)) +
+                length(.ml_labels(ml_model)) +
+                ifelse(
+                    test = .cube_is_base(data),
+                    yes = length(.tile_paths(.cube_base_info(data), base_bands)),
+                    no = 0
+                )
+        ),
+        nbytes = 8,
+        proc_bloat = proc_bloat
     )
     # Update multicores parameter based on size of a single block
     multicores <- .jobs_max_multicores(
@@ -679,41 +831,104 @@ sits_classify.vector_cube <- function(data,
     )
     # Update block parameter to find optimal size
     # considering kind of model and use of CPU or GPU
+    # When ROI is provided, use the effective area (tile inters. ROI) in
+    # pixels so that a small ROI is processed in a single chunk when it
+    # fits in memory.
     block <- .jobs_optimal_block(
         job_block_memsize = job_block_memsize,
         block = block,
-        image_size = .tile_size(.tile(data)),
+        image_size = .tile_effective_size(.tile(data), roi = roi),
         memsize = memsize,
         multicores = multicores
     )
+    # Get provided block size if is not null
+    block <- .default(block_size, block)
+    # Update multicores for models with internal parallel processing
+    model_multicores <- .ml_update_multicores(ml_model, multicores)
+    if (model_multicores != multicores) {
+        multicores <- model_multicores
+        .parallel_force_multicores(multicores)
+        on.exit(.parallel_force_multicores(), add = TRUE)
+    }
     # Prepare parallel processing
-    .parallel_start(
-        workers = multicores, log = verbose,
+    started <- .parallel_start(
+        workers = multicores,
+        export_vars = "ml_model",
+        log = verbose,
         output_dir = output_dir
     )
-    on.exit(.parallel_stop(), add = TRUE)
+    on.exit(.parallel_stop(
+        started = started,
+        cleanup_vars = "ml_model"
+    ), add = TRUE)
+    # the log starts with the cluster, so the call is logged from here
+    .debug_log(event = "start_call", key = "tiles", value = nrow(data))
+    # runs after the cluster stops, so the call holds its whole time
+    on.exit(
+        .debug_log(event = "end_call", key = "tiles", value = nrow(data)),
+        add = TRUE
+    )
+    # Show processing time information
+    start_time <- .classify_verbose_start(verbose, block)
+    on.exit(.classify_verbose_end(verbose, start_time), add = TRUE)
     # Classification
-    # Process each tile sequentially
-    .cube_foreach_tile(data, function(tile) {
-        # Classify all the segments for each tile
-        .classify_vector_tile(
-            tile = tile,
+    # Load torch model in GPU if applicable
+    if (.ml_is_torch_model(ml_model) && .torch_gpu_classification()) {
+        # Loading model weights in GPU
+        .torch_model_to_device(ml_model)
+        # Clean GPU memory allocation on exit
+        on.exit(.ml_gpu_clean(ml_model), add = TRUE)
+    }
+    if (.ml_is_torch_model(ml_model) && .torch_gpu_classification()) {
+        # One dataloader for all tiles, so its workers start once per call
+        tiles <- .classify_tiles_gpu(
+            tiles = data,
+            out_files = slider::slide_chr(data, function(tile) {
+                .classify_out_file(
+                    tile = tile,
+                    version = version,
+                    output_dir = output_dir
+                )
+            }),
+            out_band = "probs",
             bands = bands,
             base_bands = base_bands,
             ml_model = ml_model,
             block = block,
             roi = roi,
-            filter_fn = filter_fn,
+            exclusion_mask = exclusion_mask,
             impute_fn = impute_fn,
-            n_sam_pol = n_sam_pol,
-            multicores = multicores,
-            memsize = memsize,
-            gpu_memory = gpu_memory,
-            version = version,
             output_dir = output_dir,
+            version = version,
+            verbose = verbose,
             progress = progress
         )
-    })
+        cube_probs <- .map_dfr(tiles, identity)
+    } else {
+        cube_probs <- .classify_tiles_cpu(
+            tiles = data,
+            out_band = "probs",
+            bands = bands,
+            base_bands = base_bands,
+            ml_model = ml_model,
+            block = block,
+            roi = roi,
+            exclusion_mask = exclusion_mask,
+            impute_fn = impute_fn,
+            output_dir = output_dir,
+            version = version,
+            verbose = verbose,
+            progress = progress
+        )
+    }
+    # Preserve vector support from input
+    cube_probs[["vector_info"]] <- data[["vector_info"]]
+    # Set tile class and return cube
+    vector_classes <- c(
+        .conf_vector_s3class("probs_vector_cube"),
+        class(cube_probs)
+    )
+    .cube_set_class(cube_probs, vector_classes)
 }
 #' @rdname sits_classify
 #' @export

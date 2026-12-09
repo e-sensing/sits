@@ -24,7 +24,7 @@
 \item{source}{Data source: one of \code{"AWS"}, \code{"BDC"},
 \code{"CDSE"}, \code{"DEAFRICA"}, \code{"DEAUSTRALIA"},
 \code{"HLS"}, \code{"PLANETSCOPE"}, \code{"MPC"},
-\code{"SDC"} or \code{"USGS"}.}
+\code{"SDC"}, or \code{"USGS"}.}
 
 \item{collection}{Image collection in data source.
 To find out the supported collections,
@@ -83,11 +83,22 @@ To create data cube objects from cloud providers, users need to inform:
         collections are supported;}
  \item{ \code{tiles}: A set of tiles defined according to the collection
         tiling grid (e.g, c("20LMR", "20LMP") in MGRS);}
- \item{\code{roi}: Region of interest (see below)}
+ \item{\code{roi}: Region of interest (see below);}
+ \item{\code{start_date}: Initial date of the temporal query sent to the
+        cloud provider. Selection semantics are defined by the provider;}
+ \item{\code{end_date}: Final date of the temporal query sent to the
+        cloud provider. Returned image intervals may extend beyond this
+        date;}
 }
 
 The parameters \code{bands}, \code{start_date}, and \code{end_date} are
- optional for cubes created from cloud providers.
+optional for cubes created from cloud providers.
+
+Each timeline date represents an image period. Temporal filtering follows
+the provider's selection rules. Therefore, returned intervals may extend
+beyond `start_date` and `end_date`. For example, BDC returns images whose
+periods intersect the requested date range, while other providers return
+only images whose periods are contained within it.
 
 Either \code{tiles} or \code{roi} must be informed. The \code{tiles}
 should specify a set of valid tiles for the ARD collection.
@@ -100,6 +111,7 @@ selects images that intersect it.
 To define a \code{roi} use one of:
  \itemize{
        \item{A path to a shapefile with polygons;}
+       \item{A path to a single-layer geopackage file ("gpkg") with polygons;}
        \item{A \code{sfc} or \code{sf} object from \code{sf} package;}
        \item{A \code{SpatExtent} object from \code{terra} package;}
        \item{A named \code{vector} (\code{"lon_min"},
@@ -220,7 +232,7 @@ if (sits_run_examples()) {
     )
     s1_cube_open <- sits_cube(
         source = "CDSE",
-        collection = "SENTINEL-1-RTC",
+        collection = "SENTINEL-1-GRD",
         bands = c("VV", "VH"),
         orbit = "descending",
         roi = roi_sar,
@@ -239,6 +251,20 @@ if (sits_run_examples()) {
             lat_min = -8.83,
             lat_max = -8.70
         )
+    )
+
+    # -- Access to AlphaEarth Foundations annual Satellite Embeddings
+    cube <- sits_cube(
+        source = "GOOGLE",
+        collection = "ALPHAEARTH",
+        roi = c(
+            lon_min = -47.9,
+            lat_min = -15.9,
+            lon_max = -47.8,
+            lat_max = -15.8
+        ),
+        start_date = "2021-01-01",
+        end_date = "2022-01-01"
     )
 }
 }

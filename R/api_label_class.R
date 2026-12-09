@@ -8,14 +8,14 @@
 #' @param output_dir Directory where file will be saved
 #' @param version  Version name
 #' @param progress Show progress bar?
-#' @returns        File path for derived file
+#' @return        File path for derived file
 .label_tile <- function(tile, band, label_fn, output_dir, version, progress) {
     # Output file
     out_file <- .file_derived_name(
         tile = tile, band = band, version = version, output_dir = output_dir
     )
     # Resume feature
-    if (file.exists(out_file)) {
+    if (all(.raster_is_valid(out_file, output_dir = output_dir))) {
         .check_recovery()
         class_tile <- .tile_derived_from_file(
             file = out_file,
@@ -40,7 +40,7 @@
             output_dir = output_dir
         )
         # Resume processing in case of failure
-        if (.raster_is_valid(block_file)) {
+        if (all(.raster_is_valid(block_file))) {
             return(block_file)
         }
         band_conf <- .conf_derived_band(
@@ -79,65 +79,183 @@
     class_tile
 }
 
-#' @title Build a classified vector segments from a tile
+#' @title Label a probs_vector_cube using segment-based aggregation
+#' @name .label_segment_tile
+#' @keywords internal
 #' @noRd
-#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
-#' @author Felipe Carlos, \email{efelipecarlos@@gmail.com}
-#' @param tile     Tile of data cube
-#' @param band     Spectral band
-#' @param output_dir Directory where file will be saved
-#' @param version  Version name
-#' @return        Classified vector tile
-.label_vector_tile <- function(tile, band, version, output_dir) {
-    # Output file
+#' @description Aggregates pixel-level probabilities inside each segment,
+#'   assigns a class per segment, and rasterizes the result. The input
+#'   segments GPKG is not modified.
+#' @param tile         Single tile of a probs_vector_cube.
+#' @param band         Output band name (typically "class").
+#' @param label_method Decision method: "mean", "median", or "majority".
+#' @param output_dir   Directory where output files will be saved.
+#' @param version      Version string.
+#' @param progress     Show progress bar?
+#' @return             A tile with class_vector_cube + class_cube chain.
+.label_segment_tile <- function(tile, band, label_method,
+                                output_dir, version, progress, ...) {
+    # Output raster file
     out_file <- .file_derived_name(
-        tile = tile, band = "class", version = version,
-        output_dir = output_dir, ext = "gpkg"
+        tile = tile, band = band, version = version, output_dir = output_dir
     )
-    # Resume feature
-    if (.segments_is_valid(out_file)) {
+    # Resume feature: if raster output already exists, return from file
+    if (all(.raster_is_valid(out_file, output_dir = output_dir))) {
         .check_recovery()
-        # Create tile based on template
-        class_tile <- .tile_segments_from_file(
+        class_tile <- .tile_derived_from_file(
             file = out_file,
             band = "class",
             base_tile = tile,
+            derived_class = "class_cube",
             labels = .tile_labels(tile),
-            vector_class = "class_vector_cube",
             update_bbox = FALSE
         )
-        # Return classified vector tile
-        return(class_tile)
-    }
-    # Get tile labels
-    tile_labels <- unname(.tile_labels(tile))
-    # Read probability segments
-    probs_segments <- .segments_read_vec(tile)
-    # Segment labels
-    segment_labels <- setdiff(
-        colnames(probs_segments), c("supercells", "x", "y", "pol_id", "geom")
-    )
-    # Required when not all labels are present on the tile
-    labels <- intersect(tile_labels, segment_labels)
-    # Classify each segment by majority probability
-    probs_segments <- probs_segments |>
-        dplyr::rowwise() |>
-        dplyr::filter(!anyNA(dplyr::c_across(dplyr::all_of(labels)))) |>
-        dplyr::mutate(
-            class = labels[which.max(dplyr::c_across(dplyr::all_of(labels)))],
-            pol_id = as.numeric(.data[["pol_id"]])
+        # Preserve vector_info and set class_vector_cube + class_cube chain
+        class_tile[["vector_info"]] <- tile[["vector_info"]]
+        vector_classes <- c(
+            .conf_vector_s3class("class_vector_cube"),
+            class(class_tile)
         )
-
-    # Write all segments
-    .vector_write_vec(v_obj = probs_segments, file_path = out_file)
-    # Create class tile based on template and return empty vector tile
-    .tile_segments_from_file(
+        return(.cube_set_class(class_tile, vector_classes))
+    }
+    # Get labels
+    labels <- .tile_labels(tile)
+    # Read segment polygons
+    segments <- .segments_read_vec(tile)
+    # Open probability raster (all bands)
+    probs_path <- .tile_path(tile)
+    probs_rast <- .raster_open_rast(probs_path)
+    # Extract pixel probabilities for each segment
+    segments[["ID"]] <- seq_len(nrow(segments))
+    # Extract segments features
+    values <- .segments_extract_features(
+        rast = probs_rast,
+        segments = segments,
+        fun = label_method,
+        seg_id_col = "ID",
+        ...
+    )
+    # Aggregate probabilities per segment and assign a class
+    values <- .label_segment_classes(
+        extracted = values,
+        label_method = label_method
+    )
+    segment_ids <- values[["ids"]]
+    seg_class_idx <- values[["class_idx"]]
+    # Reproject: reproject vector data to avoid issues during rasterization
+    seg_crs <- terra::crs(probs_rast)
+    seg_vect <- sf::st_transform(segments[segment_ids, ], seg_crs)
+    # Rasterize: assign class index to all pixels within each segment
+    seg_vect <- .raster_open_vect(seg_vect)
+    seg_vect[["class_value"]] <- seg_class_idx
+    # Create output raster from template
+    template_rast <- .raster_rast(probs_rast, nlayers = 1L)
+    band_conf <- .conf_derived_band(
+        derived_class = "class_cube", band = band
+    )
+    # Rasterize segments onto the template
+    class_rast <- .raster_rasterize(
+        vect = seg_vect,
+        rast = template_rast,
+        field = "class_value",
+        fun = "max"
+    )
+    # Set missing value
+    class_rast <- .raster_set_na(class_rast, .miss_value(band_conf))
+    # Write raster
+    .raster_write_rast(
+        rast = class_rast,
+        file = out_file,
+        data_type = .data_type(band_conf),
+        overwrite = TRUE,
+        missing_value = .miss_value(band_conf)
+    )
+    # Create output tile from file
+    class_tile <- .tile_derived_from_file(
         file = out_file,
         band = "class",
         base_tile = tile,
-        labels = .tile_labels(tile),
-        vector_class = "class_vector_cube",
+        derived_class = "class_cube",
+        labels = labels,
         update_bbox = FALSE
+    )
+    # Preserve vector_info from the input probs tile (segments are not modified)
+    class_tile[["vector_info"]] <- tile[["vector_info"]]
+    # Set class_vector_cube + class_cube chain
+    vector_classes <- c(
+        .conf_vector_s3class("class_vector_cube"),
+        class(class_tile)
+    )
+    .cube_set_class(class_tile, vector_classes)
+}
+
+#' @name .label_segments_majority
+#' @keywords internal
+#' @noRd
+#'
+#' @description Get the most frequent class in each segment.
+#'
+#' @note This is a strategy function to be used in
+#'  `exactextractr::exact_extract`. This is not used in sits internal API.
+#'
+#' @param values             a data.frame with probabilities.
+#' @param coverage_fractions a double with the coverage fraction of each pixel
+#'  inside of a polygon.
+#' @param ...                additional parameters.
+#'
+#' @return a data.frame with the aggregated probabilties for each seggment.
+.label_segments_majority <- function(values, coverage_fractions, ...) {
+    # Get labels
+    labels <- names(values)
+    # Define, for each pixel, the index of its highest-probability class
+    pixel_class <- max.col(values, ties.method = "first")
+    # Compare every winner pixel class against each class index
+    pixel_votes <- outer(pixel_class, seq_len(length(labels)), `==`) + 0
+    # Define, for each segment, the votes for each class
+    pixel_class <- colSums(pixel_votes)
+    # Introduce names to the values
+    names(pixel_class) <- labels
+    # Convert to tibble
+    pixel_class <- tibble::as_tibble(t(pixel_class))
+    # Return!
+    pixel_class
+}
+
+#' @title Define a class for each segment
+#' @name .label_segment_classes
+#' @keywords internal
+#' @noRd
+#' @description Aggregate pixel probabilities per segment and assign a class.
+#' @param extracted Tibble with an \code{ID} column and one column per
+#'                  probability band.
+#' @param label_method Label selection method: "mean", "median", or "majority".
+#' @return A list with \code{ids} and \code{class_idx} (integer class index per
+#'         segment. Value is \code{NA} when the segment has no valid pixels).
+.label_segment_classes <- function(extracted, label_method) {
+    # Get ID
+    ids <- extracted[["ID"]]
+    # Define IDs as factor
+    ids_factor <- factor(ids)
+    # Probability columns (all bands in the probs raster)
+    prob_cols <- setdiff(colnames(extracted), "ID")
+    # Remove ID column
+    extracted <- extracted[, prob_cols]
+    # Assign a class only to segments with at least one valid pixel
+    n_valid <- rowsum((rowSums(!is.na(extracted)) > 0) + 0, ids_factor)[, 1L]
+    # Define class indices (NA is the default for a segment with no valid pixel)
+    class_idx <- rep(NA_integer_, length(ids))
+    # Define which segments actually get a class
+    labelled <- n_valid > 0
+    # For each labelled segment, define the class-column with the largest
+    # aggregate (mean / vote count / median)
+    class_idx[labelled] <- max.col(
+        extracted[labelled, , drop = FALSE],
+        ties.method = "first"
+    )
+    # Return ids and class_idx
+    list(
+        ids = ids,
+        class_idx = class_idx
     )
 }
 
@@ -148,7 +266,7 @@
 #' @description Build a classified map from probs cube
 #' based on maximal probability
 #' @noRd
-#' @returns       Function to be used to labelling
+#' @return       Function to be used to labelling
 .label_fn_majority <- function() {
     label_fn <- function(values) {
         # Used to check values (below)
@@ -161,19 +279,4 @@
     }
     # Return closure
     label_fn
-}
-#' @title    Label a classified vector cube
-#' @name .label_gpkg_file
-#' @author Felipe Carvalho, \email{felipe.carvalho@@inpe.br}
-#' @description Extract the labels required by sits from GPKG file
-#' @param gpkg_file    File in GPKG format
-#' @noRd
-#' @returns    labels required by sits
-.label_gpkg_file <- function(gpkg_file) {
-    sf <- sf::st_read(gpkg_file, quiet = TRUE)
-    # Extract the labels required by sits from GPKG file
-    setdiff(colnames(sf), c(
-        "supercells", "x", "y",
-        "pol_id", "geom", "class"
-    ))
 }

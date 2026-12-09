@@ -1,7 +1,7 @@
 #include <Rcpp.h>
 
 #include "./sits_types.h"
-#include "./dtw.h"
+#include "./dtw2vec.h"
 
 using namespace Rcpp;
 
@@ -23,21 +23,18 @@ using namespace Rcpp;
  * 1–24. https://doi.org/10.18637/jss.v031.i07
  *
  * @note
- * The implementation of this DTW distance calculation was adapted from the
- * `DTW_cpp` single header library (https://github.com/cjekel/DTW_cpp).
+ * This function is a thin facade over the vendored `dtw2vec` algorithm (see
+ * `dtw2vec.h`), a port of the `IncDTW` R package. It computes the
+ * `symmetric2` DTW distance with an unconstrained warping window using O(np)
+ *  memory (no cost matrix is allocated).
  *
  * @return DTW distance.
  */
 double kohonen_dtw_op(double *p1, double *p2, int np, int nNA)
 {
-    std::vector<double> p1_data(p1, p1 + np);
-    std::vector<double> p2_data(p2, p2 + np);
-
-    std::vector<std::vector<double>> p1_vec = {p1_data};
-    std::vector<std::vector<double>> p2_vec = {p2_data};
-
-    // p-norm fixed in 2 (equivalent to euclidean distance)
-    return (distance_dtw_op(p1_vec, p2_vec, 2));
+    // Facade over the vendored `dtw2vec` algorithm. Both series have the same
+    // length (`np`), `nNA` is unused because `sits` forbids NA in SOM input
+    return incdtw::dtw2vec(p1, np, p2, np);
 }
 
 /**
@@ -69,6 +66,51 @@ double kohonen_euclidean_op(double *data, double *codes, int n, int nNA) {
 }
 
 /**
+ * Cosine distance.
+ *
+ * @description
+ * This function calculates the cosine distance between two vectors, defined as
+ * `1 - cosine_similarity`. It is intended for embedding vectors (e.g. AlphaEarth
+ * or encoder outputs), where the meaningful comparison is the angle between the
+ * full feature vectors rather than their magnitudes.
+ *
+ * @param data A `double *` Time-series/embedding data.
+ * @param codes A `double *` Self-Organizing Maps (SOM) codebook.
+ * @param n `int` Number of points in arrays `data` and `codes`.
+ * @param nNA `int` Number of `NA` values in the arrays (unused; `sits` forbids
+ *       NA in SOM input).
+ *
+ * @note
+ * The Self-Organizing Map selects the Best Matching Unit by minimizing the
+ * distance, so this function return a distance (`1 - similarity`), not the
+ * similarity itself. When either vector has (near) zero norm the cosine is
+ * undefined. In that case, the maximum distance (`1.0`) is returned.
+ *
+ * @return Cosine distance in the range [0, 2].
+ */
+double kohonen_cosine_op(double *data, double *codes, int n, int nNA) {
+    double dot = 0.0;
+    double norm_data = 0.0;
+    double norm_codes = 0.0;
+
+    for (int i = 0; i < n; ++i) {
+        dot += data[i] * codes[i];
+        
+        norm_data += data[i] * data[i];
+        norm_codes += codes[i] * codes[i];
+    }
+
+    double denom = sqrt(norm_data) * sqrt(norm_codes);
+    
+    if (denom < 1e-12) {
+        return 1.0;
+    }
+
+    // 1 - cosine similarity
+    return 1.0 - dot / denom;
+}
+
+/**
  * Shared pointer factory of the Dynamic Time Warping (DTW) distance function.
  *
  * @description
@@ -97,6 +139,21 @@ XPtr<DistanceFunctionPtr> kohonen_dtw()
 XPtr<DistanceFunctionPtr> kohonen_euclidean() {
     return (XPtr<DistanceFunctionPtr>(new DistanceFunctionPtr(
             &kohonen_euclidean_op)));
+}
+
+/**
+ * Shared pointer factory of the cosine distance function.
+ *
+ * @description
+ * This factory function creates a shared pointer of the cosine distance
+ * function.
+ *
+ * @return Shared pointer of the cosine function.
+ */
+// [[Rcpp::export]]
+XPtr<DistanceFunctionPtr> kohonen_cosine() {
+    return (XPtr<DistanceFunctionPtr>(new DistanceFunctionPtr(
+            &kohonen_cosine_op)));
 }
 
 /**

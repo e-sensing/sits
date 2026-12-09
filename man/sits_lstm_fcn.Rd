@@ -7,11 +7,12 @@
 sits_lstm_fcn(
   samples = NULL,
   samples_validation = NULL,
-  cnn_layers = c(128, 256, 128),
-  cnn_kernels = c(8, 5, 3),
+  cnn_layers = c(64, 64, 64),
+  cnn_kernels = c(3, 3, 3),
+  cnn_dropout_rates = c(0.3, 0.3, 0.3),
   lstm_width = 8,
   lstm_dropout = 0.8,
-  epochs = 50,
+  epochs = 150,
   batch_size = 64,
   validation_split = 0.2,
   optimizer = torch::optim_adamw,
@@ -34,6 +35,8 @@ the \code{validation_split} parameter is ignored.}
 \item{cnn_layers}{Number of 1D convolutional filters per layer}
 
 \item{cnn_kernels}{Size of the 1D convolutional kernels.}
+
+\item{cnn_dropout_rates}{Dropout rates for the 1D convolutional filters.}
 
 \item{lstm_width}{Number of neurons in the lstm hidden layer.}
 
@@ -64,7 +67,8 @@ training stops.}
 \item{min_delta}{Minimum improvement in loss function
 to reset the patience counter.}
 
-\item{seed}{Seed for random values.}
+\item{seed}{Integer seed for the random numbers. The same seed
+gives the same result.}
 
 \item{verbose}{Verbosity mode (TRUE/FALSE). Default is FALSE.}
 }
@@ -84,12 +88,62 @@ LSTM with FCN paper.
 The original python code is available at the website
 \url{https://github.com/titu1994/LSTM-FCN}. This code is licensed as GPL-3.
 }
+\examples{
+if (sits_run_examples()) {
+    # create an LSTM model
+    torch_model <- sits_train(
+        samples_modis_ndvi,
+        sits_lstm_fcn(epochs = 20, verbose = TRUE)
+    )
+    # plot the model
+    plot(torch_model)
+    # create a data cube from local files
+    data_dir <- system.file("extdata/raster/mod13q1", package = "sits")
+    cube <- sits_cube(
+        source = "BDC",
+        collection = "MOD13Q1-6.1",
+        data_dir = data_dir
+    )
+    # classify a data cube
+    probs_cube <- sits_classify(
+        data = cube, ml_model = torch_model, output_dir = tempdir()
+    )
+    # plot the probability cube
+    plot(probs_cube)
+    # smooth the probability cube using Bayesian statistics
+    bayes_cube <- sits_smooth(probs_cube, output_dir = tempdir())
+    # plot the smoothed cube
+    plot(bayes_cube)
+    # label the probability cube
+    label_cube <- sits_label_classification(
+        bayes_cube,
+        output_dir = tempdir()
+    )
+    # plot the labelled cube
+    plot(label_cube)
+}
+}
 \references{
 F. Karim, S. Majumdar, H. Darabi and S. Chen,
 "LSTM Fully Convolutional Networks for Time Series Classification,"
  in IEEE Access, vol. 6, pp. 1662-1669, 2018,
  \doi{10.1109/ACCESS.2017.2779939}.
 }
+\seealso{
+Other machine learning:
+\code{\link[=sits_formula_linear]{sits_formula_linear()}},
+\code{\link[=sits_formula_logref]{sits_formula_logref()}},
+\code{\link[=sits_lightgbm]{sits_lightgbm()}},
+\code{\link[=sits_lighttae]{sits_lighttae()}},
+\code{\link[=sits_mlp]{sits_mlp()}},
+\code{\link[=sits_resnet]{sits_resnet()}},
+\code{\link[=sits_rfor]{sits_rfor()}},
+\code{\link[=sits_svm]{sits_svm()}},
+\code{\link[=sits_tae]{sits_tae()}},
+\code{\link[=sits_tempcnn]{sits_tempcnn()}},
+\code{\link[=sits_xgboost]{sits_xgboost()}}
+}
 \author{
 Alexandre Assuncao, \email{alexcarssuncao@gmail.com}
 }
+\concept{machine learning}

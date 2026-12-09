@@ -9,8 +9,22 @@ summary_sample_size: 10000
 # estimated relative growth size of R memory relative to block size
 processing_bloat        : 4
 processing_bloat_cpu    : 4
+processing_bloat_gpu    : 6
 processing_bloat_seg    : 2
 processing_bloat_seg_class : 10
+# materialized float32 tensors per pixel and window position in torch smooth
+processing_bloat_smooth_torch: 10
+# side in pixels of the chunks of a function that draws per chunk
+draw_chunk_side: 1024
+
+# cgroup files that give the CPUs available to the process
+cgroup_proc_file: "/proc/self/cgroup"
+cgroup_root: "/sys/fs/cgroup"
+cgroup_v2_cpu_max: "cpu.max"
+cgroup_v1_cpu_dir: "cpu"
+cgroup_v1_cpu_controller: "cpu"
+cgroup_v1_cpu_quota: "cpu.cfs_quota_us"
+cgroup_v1_cpu_period: "cpu.cfs_period_us"
 
 # number of items returned by stac service
 rstac_pagination_limit  : 100
@@ -32,6 +46,9 @@ sits_tibble_cols :  ["longitude", "latitude", "start_date",
 ts_predicted_cols:  ["from", "to", "class"]
 
 # mandatory columns in CSV input files
+# minimum number of dates for sits_patterns (basis dimension of s(x))
+patterns_min_times : 10
+
 df_sample_columns : ["longitude", "latitude", "start_date", "end_date", "label"]
 
 # supported shp types
@@ -47,6 +64,8 @@ results_parse_info_def : ["X1", "X2", "tile", "start_date", "end_date",
 "band", "version"]
 results_parse_info_col : ["tile", "start_date", "end_date", "band"]
 
+# version of results whose files do not follow results_parse_info_def
+results_version_def    : "v1"
 
 # bands resulting from classification and post-classification
 sits_results_bands : ["probs", "bayes", "uncert", "entropy",
@@ -81,24 +100,39 @@ grid_systems:
         yres: 10
         nrows: 10980
         ncols: 10980
+        crs_scope: "multiple"
     BDC_LG_V2:
         path: "extdata/grids/bdc_tiles_lg_v2.rds"
         xres: 64
         yres: 64
         nrows: 6600
         ncols: 6600
+        crs_scope: "unique"
     BDC_MD_V2:
         path: "extdata/grids/bdc_tiles_md_v2.rds"
         xres: 30
         yres: 30
         nrows: 7040
         ncols: 7040
+        crs_scope: "unique"
     BDC_SM_V2:
         path: "extdata/grids/bdc_tiles_sm_v2.rds"
         xres: 10
         yres: 10
         nrows: 10560
         ncols: 10560
+        crs_scope: "unique"
+
+# grid systems used in internal routines that are not available to all users
+# (e.g., a grid system used only to facilitate search operations)
+grid_systems_internal:
+    ALPHAEARTH:
+        path: "extdata/grids/aef_tiles.rds"
+        xres: 10
+        yres: 10
+        nrows: 8192
+        ncols: 8192
+        crs_scope: "multiple"
 
 # configuration for probability cubes
 probs_cube_scale_factor : 0.0001
@@ -108,6 +142,33 @@ texture_options:
     block_size: 512
     minimum_value: 0
     maximum_value: 1000
+    # memory that sits_texture() counts to choose the number of workers and
+    # the block size; sizes in GB
+    memory:
+        # tiles merged at the same time; each merge needs memory
+        merges: 2
+        # C++ code on the CPU
+        cpu:
+            # copies of the block data that a worker holds
+            ram_bloat: 3
+            # memory of one worker without its block
+            ram_worker_memsize: 0.31
+            # memory the main process adds during the call
+            ram_main_memsize: 1.05
+            # memory a worker adds while it merges a tile
+            ram_merge_memsize: 0.5
+        # torch code on the GPU; the ram_ keys mean the same as for the CPU
+        gpu:
+            ram_bloat: 3.5
+            ram_worker_memsize: 1.3
+            ram_main_memsize: 0.9
+            ram_merge_memsize: 0.5
+            # GPU memory of one worker without its block
+            gpu_worker_memsize: 0.7
+            # copies of the block on the GPU for all metrics but ASM and energy
+            gpu_bloat_box: 20
+            # copies of the pixel pairs on the GPU for ASM and energy
+            gpu_bloat_pairs: 21
 
 # Default values for non-registered bands
 default_values       :
@@ -142,9 +203,21 @@ default_values       :
         offset_value : 0
         scale_factor : 1
 
+# values for embbedings
+embedding_values       :
+    INT2S            : &conf_default_emb
+        data_type    : "INT2S"
+        missing_value: -32768
+        minimum_value: -32767
+        maximum_value: 32767
+        offset_value : 0
+        scale_factor : 0.001
+
+embedding_band_prefix: "EMB"
+
 # Derived cube definitions
 derived_cube         :
-    probs_cube       :
+    probs_cube       : &probs_cube
         s3_class     : [ "probs_cube", "derived_cube", "raster_cube" ]
         bands        :
             probs    : &int2u_0_10000
@@ -156,7 +229,9 @@ derived_cube         :
                 scale_factor : 0.0001
             bayes    :
                 <<: *int2u_0_10000
-    variance_cube       :
+    probs_vector_cube:
+        <<: *probs_cube
+    variance_cube       : &variance_cube
         s3_class     : [ "variance_cube", "derived_cube", "raster_cube" ]
         bands        :
             variance :
@@ -166,7 +241,9 @@ derived_cube         :
                 maximum_value: 10000
                 offset_value : 0
                 scale_factor : 0.01
-    uncertainty_cube :
+    variance_vector_cube:
+        <<: *variance_cube
+    uncertainty_cube : &uncertainty_cube
         s3_class     : [ "uncertainty_cube", "derived_cube", "raster_cube" ]
         bands        :
             least    :
@@ -175,7 +252,9 @@ derived_cube         :
                 <<: *int2u_0_10000
             margin   :
                 <<: *int2u_0_10000
-    class_cube       :
+    uncertainty_vector_cube:
+        <<: *uncertainty_cube
+    class_cube       : &class_cube
         s3_class     : [ "class_cube", "derived_cube", "raster_cube" ]
         bands        :
             class    :
@@ -185,6 +264,8 @@ derived_cube         :
                 maximum_value: 254
                 offset_value : 0
                 scale_factor : 1
+    class_vector_cube:
+        <<: *class_cube
     radd_cube        :
         s3_class     : [ "radd_cube", "derived_cube", "raster_cube" ]
         bands        :
@@ -230,6 +311,12 @@ vector_cube          :
             entropy  :
             least    :
             margin   :
+    variance_vector_cube:
+        s3_class     : ["variance_vector_cube", "derived_vector_cube",
+                        "segs_cube", "vector_cube"]
+        bands        :
+            variance :
+
 
 # GDAL GTiff presets
 gdal_presets         :
@@ -241,6 +328,9 @@ gdal_presets         :
         of           : "COG"
         co           : ["COMPRESS=ZSTD", "PREDICTOR=2", "ZSTD_LEVEL=1",
                         "OVERVIEW_COUNT=9", "BLOCKSIZE=512", "BIGTIFF=YES"]
+        overview_resampling:
+            class    : "NEAR"
+            default  : "AVERAGE"
     gtiff            :
         of           : "GTiff"
         co           : ["COMPRESS=ZSTD", "PREDICTOR=2", "ZSTD_LEVEL=1",
@@ -251,15 +341,24 @@ gdal_presets         :
         co           : ["COMPRESS=LZW", "PREDICTOR=2", "BIGTIFF=YES",
                         "TILED=YES", "BLOCKXSIZE=512", "BLOCKYSIZE=512"]
 
+# Resampling methods for class codes: sits name and gdalwarp name
+class_resampling:
+    near             : "near"
+    mode             : "mode"
+
 # GDAL GTiff default creation options
 gdal_creation_options: [ "COMPRESS=LZW", "PREDICTOR=2",
                          "BIGTIFF=YES", "TILED=YES",
                          "BLOCKXSIZE=512", "BLOCKYSIZE=512" ]
 
+# GDAL env variables set by sits_config() when not defined in the session.
+# EMPTY_DIR: GDAL does not list the folder or search sidecar files at open
+gdal_env:
+    GDAL_DISABLE_READDIR_ON_OPEN: "EMPTY_DIR"
+
 # GDAL performance tuning options for reading and downloading images
 gdal_read_options:
     GDAL_HTTP_MERGE_CONSECUTIVE_RANGES: "YES"
-    GDAL_DISABLE_READDIR_ON_OPEN: "EMPTY_DIR"
     GDAL_INGESTED_BYTES_AT_OPEN: 32000
     GDAL_CACHEMAX: 200
     CPL_VSIL_CURL_CACHE_SIZE: 200000000
@@ -296,7 +395,6 @@ metadata_search_strategies: ["tile", "feature"]
 # SNIC grid parameters
 snic_grids: ["rectangular", "diamond", "hexagonal", "random", "count"]
 
-
 # Colours and plots
 #
 # color table mandatory collumns
@@ -306,5 +404,23 @@ color_table_cols: ["name", "color"]
 tmap_continuous_style: ["cont", "order", "log10"]
 
 # Download options
-#
 download_sleep_time: 10
+
+# Download resampling methods
+download_resampling:
+    class_cube  : "near"
+    raster_cube : "bilinear"
+
+# GPU option
+#
+# Minimum batch size for GPU operations
+torch_min_batch_size: 1024
+
+# objects of a trained model that the compaction keeps, because accessors
+# and users read them by name
+ml_model_names: ["samples", "train_samples", "ml_stats", "stats",
+"torch_model", "serialized_model", "embedding_dim", "mlp_model",
+"torch_seed"]
+# names that mark an environment R6 or torch creates for a module; the
+# compaction cuts the parents of these environments and keeps their content
+ml_module_env_names: ["self", "private", "super", ".__active__", "inherit"]

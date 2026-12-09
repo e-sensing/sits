@@ -27,8 +27,6 @@
 #' @param samples            Time series.
 #' @param folds              Number of partitions to create.
 #' @param ml_method          Machine learning method.
-#' @param  filter_fn         Smoothing filter to be applied - optional
-#'                           (closure containing object of class "function").
 #' @param  impute_fn         Imputation function to remove NA.
 #' @param multicores         Number of cores to process in parallel.
 #' @param  gpu_memory        Memory available in GPU in GB (default = 4)
@@ -61,11 +59,11 @@
 #'     )
 #' }
 #'
+#' @family validation and accuracy
 #' @export
 sits_kfold_validate <- function(samples,
                                 folds = 5L,
                                 ml_method = sits_rfor(),
-                                filter_fn = NULL,
                                 impute_fn = impute_linear(),
                                 multicores = 2L,
                                 gpu_memory = 4L,
@@ -84,8 +82,7 @@ sits_kfold_validate <- function(samples,
     # save batch size for later
     sits_env[["batch_size"]] <- batch_size
     # Torch models in GPU need multicores = 1
-    if (.torch_gpu_classification() &&
-        "optimizer" %in% ls(environment(ml_method))) {
+    if (.torch_gpu_classification() && .ml_is_torch_method(ml_method)) {
         multicores <- 1L
     }
     # Get labels from samples
@@ -99,6 +96,11 @@ sits_kfold_validate <- function(samples,
     )
     # Create partitions different splits of the input data
     samples <- .samples_create_folds(samples, folds = folds)
+    # torch starts one thread per visible core, above the CPU quota
+    if (.ml_is_torch_method(ml_method)) {
+        old_threads <- .torch_set_threads()
+        on.exit(.torch_set_threads(old_threads), add = TRUE)
+    }
     # Do parallel process
     conf_lst <- purrr::map(seq_len(folds), function(k) {
         # Split data into training and test data sets
@@ -110,7 +112,6 @@ sits_kfold_validate <- function(samples,
         values <- .classify_ts(
             samples = data_test,
             ml_model = ml_model,
-            filter_fn = filter_fn,
             impute_fn = impute_fn,
             multicores = multicores,
             gpu_memory = gpu_memory,
@@ -202,6 +203,7 @@ sits_kfold_validate <- function(samples,
 #'         ml_method = sits_rfor()
 #'     )
 #' }
+#' @family validation and accuracy
 #' @export
 sits_validate <- function(samples,
                           samples_validation = NULL,
@@ -226,7 +228,11 @@ sits_validate <- function(samples,
     )
     # pre-condition for ml_method
     .check_that(inherits(ml_method, "function"))
-
+    # torch starts one thread per visible core, above the CPU quota
+    if (.ml_is_torch_method(ml_method)) {
+        old_threads <- .torch_set_threads()
+        on.exit(.torch_set_threads(old_threads), add = TRUE)
+    }
     acc_obj <- .validate_sits(
         samples = samples,
         samples_validation = samples_validation,

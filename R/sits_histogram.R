@@ -24,6 +24,7 @@
 #'
 #' @export
 hist.sits <- function(x, ...) {
+    .check_set_caller("sits_hist_sits")
     # get frequency table
     .conf("messages", "sits_hist_sits")
 }
@@ -61,15 +62,15 @@ hist.raster_cube <- function(x, ...,
                              date = NULL,
                              band = NULL,
                              size = 100000L) {
-    .check_set_caller("summary_raster_cube")
+    .check_set_caller("sits_hist_raster_cube")
     # Pre-conditional check
     .check_date_parameter(date, allow_null = TRUE)
     .check_chr_parameter(tile, allow_null = TRUE)
 
     # is tile inside the cube?
-    .check_chr_contains(
-        x = x[["tile"]],
-        contains = tile,
+    .check_chr_within(
+        x = tile,
+        within = x[["tile"]],
         case_sensitive = FALSE,
         discriminator = "one_of",
         can_repeat = FALSE,
@@ -96,14 +97,18 @@ hist.raster_cube <- function(x, ...,
     }
     # select the file to be plotted
     band_file <- .tile_path(tile, band, date)
-    # scale and offset
-    band_conf <- .tile_band_conf(tile, band)
-    band_scale <- .scale(band_conf)
-    band_offset <- .offset(band_conf)
     #
     r <- .raster_open_rast(band_file)
     values <- .raster_sample(r, size = size)
-    values <- values * band_scale + band_offset
+
+    # scale values
+    values <- .tile_scale(
+        tile = tile,
+        band = band,
+        values = values
+    )
+
+    # set column names
     colnames(values) <- band
 
     density_plot <-
@@ -165,14 +170,14 @@ hist.probs_cube <- function(x, ...,
                             tile = x[["tile"]][[1L]],
                             label = NULL,
                             size = 100000L) {
-    .check_set_caller("sits_hist_raster_cube")
+    .check_set_caller("sits_hist_probs_cube")
     # Pre-conditional check
     .check_chr_parameter(tile, allow_null = TRUE)
 
     # is tile inside the cube?
-    .check_chr_contains(
-        x = x[["tile"]],
-        contains = tile,
+    .check_chr_within(
+        x = tile,
+        within = x[["tile"]],
         case_sensitive = FALSE,
         discriminator = "one_of",
         can_repeat = FALSE,
@@ -192,11 +197,6 @@ hist.probs_cube <- function(x, ...,
     # select the file to be plotted
     probs_file <- .tile_path(tile)
     band <- .tile_bands(tile)
-    # scale and offset
-    band_conf <- .tile_band_conf(tile, band)
-    band_scale <- .scale(band_conf)
-    band_offset <- .offset(band_conf)
-
     # recover all labels
     all_labels <- .tile_labels(tile)
     layers <- seq_along(all_labels)
@@ -206,7 +206,12 @@ hist.probs_cube <- function(x, ...,
     # select layer
     layers <- layers[label]
     values <- .raster_sample(r[[layers]], size = size)
-    values <- values * band_scale + band_offset
+    # scale values
+    values <- .tile_scale(
+        tile = tile,
+        band = band,
+        values = values
+    )
     colnames(values) <- label
     color_sits <- .colors_get(label)
     density_plot <-
@@ -270,9 +275,9 @@ hist.uncertainty_cube <- function(x, ...,
     # Pre-conditional check
     .check_chr_parameter(tile, allow_null = TRUE)
     # Extract the chosen tile
-    .check_chr_contains(
-        x = x[["tile"]],
-        contains = tile,
+    .check_chr_within(
+        x = tile,
+        within = x[["tile"]],
         case_sensitive = FALSE,
         discriminator = "one_of",
         can_repeat = FALSE,
@@ -284,14 +289,15 @@ hist.uncertainty_cube <- function(x, ...,
     # select the file to be plotted
     uncert_file <- .tile_path(tile)
     band <- .tile_bands(tile)
-    # scale and offset
-    band_conf <- .tile_band_conf(tile, band)
-    band_scale <- .scale(band_conf)
-    band_offset <- .offset(band_conf)
     # read file
     r <- .raster_open_rast(uncert_file)
     values <- .raster_sample(r, size = size)
-    values <- values * band_scale + band_offset
+    # scale values
+    values <- .tile_scale(
+        tile = tile,
+        band = band,
+        values = values
+    )
     max <- max(values)
     colnames(values) <- band
     density_plot <-

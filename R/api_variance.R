@@ -31,7 +31,7 @@
         output_dir = output_dir
     )
     # Resume feature
-    if (file.exists(out_file)) {
+    if (all(.raster_is_valid(out_file, output_dir = output_dir))) {
         .check_recovery()
         var_tile <- .tile_derived_from_file(
             file = out_file,
@@ -56,7 +56,7 @@
             output_dir = output_dir
         )
         # Resume processing in case of failure
-        if (.raster_is_valid(block_file)) {
+        if (all(.raster_is_valid(block_file))) {
             return(block_file)
         }
         # Read and preprocess values
@@ -198,4 +198,153 @@
     }
     # Return a closure
     smooth_fn
+}
+#' @title Create a variance segment tile
+#' @name .variance_segment_tile
+#' @keywords internal
+#' @noRd
+#' @param tile tile of data cube
+#' @param output_dir directory where files will be saved
+#' @param version version name of resulting cube
+#' @param progress progress bar
+#' @param ...  additional parameter to extractextract function
+#' @return variance tile
+.variance_segment_tile <- function(tile,
+                                   neigh_fraction,
+                                   output_dir,
+                                   version,
+                                   progress, ...) {
+    # Define output band
+    band <- "variance"
+    # Output file
+    out_file <- .file_derived_name(
+        tile = tile,
+        band = band,
+        version = version,
+        output_dir = output_dir
+    )
+    # Resume feature
+    if (all(.raster_is_valid(out_file, output_dir = output_dir))) {
+        .check_recovery()
+        var_tile <- .tile_derived_from_file(
+            file = out_file,
+            band = band,
+            base_tile = tile,
+            labels = .tile_labels(tile),
+            derived_class = "variance_cube",
+            update_bbox = FALSE
+        )
+        var_tile[["vector_info"]] <- tile[["vector_info"]]
+        vector_classes <- c(
+            .conf_vector_s3class("variance_vector_cube"),
+            class(var_tile)
+        )
+        return(.cube_set_class(var_tile, vector_classes))
+    }
+
+    # Get tile band
+    tile_band <- .tile_bands(tile)
+    # Get band configuration
+    band_conf <- .tile_band_conf(tile = tile, band = tile_band)
+    # Get labels
+    labels <- .tile_labels(tile)
+    # Read the segments
+    segments <- .segments_read_vec(tile)
+    # Create ID for segments
+    segments[["ID"]] <- seq_len(nrow(segments))
+    # Open probability raster (all bands)
+    probs_path <- .tile_path(tile)
+    probs_rast <- .raster_open_rast(probs_path)
+
+    # Extract values
+    values <- .segments_extract_features(
+        rast = probs_rast,
+        segments = segments,
+        fun = NULL,
+        seg_id_col = "ID",
+        ...
+    )
+    # Get ID from segments
+    values_id <- values[["ID"]]
+    # Probability columns (all bands in the probs raster)
+    prob_cols <- setdiff(colnames(values), c("ID", "cell"))
+    # Convert values to matrix
+    values <- as.matrix(values[, prob_cols])
+    # Apply scale and offset to extracted probability values
+    values <- .tile_scale(tile = tile, band = tile_band, values = values)
+    # Avoid zero or one values to prevent -Inf/Inf/NaN in logit
+    values[values <= 0.00001] <- 0.00001
+    values[values >= 0.99999] <- 0.99999
+
+    # Calculate denom
+    row_sums <- rowSums(values)
+    denom <- row_sums - values
+    denom[denom <= 0.00001] <- 0.00001
+    # Calculate logits
+    values <- log(values / denom)
+
+    # Call C++ function to aggregate variance per segment
+    values <- segment_variance(
+        logits = values,
+        ids = as.integer(values_id),
+        n_segments = nrow(segments),
+        neigh_fraction = neigh_fraction
+    )
+
+    segment_ids <- sort(unique(values_id))
+    values <- values[segment_ids, , drop = FALSE]
+    colnames(values) <- prob_cols
+
+    # Unscale values
+    values <- .tile_unscale(
+        tile = tile,
+        band = band,
+        values = values,
+        derived_class = "variance_cube"
+    )
+
+    # Rasterize: assign variance to all pixels within each segment
+    seg_vect <- .raster_open_vect(segments[segment_ids, ])
+    for (class_name in colnames(values)) {
+        seg_vect[[class_name]] <- values[, class_name]
+    }
+    # Rasterize segments onto the template for each class individually
+    var_rasts <- lapply(colnames(values), function(class_name) {
+        template_rast <- .raster_rast(probs_rast, nlayers = 1L)
+        .raster_rasterize(
+            vect = seg_vect,
+            rast = template_rast,
+            field = class_name,
+            fun = "max"
+        )
+    })
+    # Combine the rasters into a multi-layer SpatRaster
+    var_rast <- .raster_rast(var_rasts)
+    # Set missing value
+    var_rast <- .raster_set_na(var_rast, .miss_value(band_conf))
+    # Write raster
+    .raster_write_rast(
+        rast = var_rast,
+        file = out_file,
+        data_type = .data_type(band_conf),
+        overwrite = TRUE,
+        missing_value = .miss_value(band_conf)
+    )
+    # Create output tile from file
+    var_tile <- .tile_derived_from_file(
+        file = out_file,
+        band = band,
+        base_tile = tile,
+        derived_class = "variance_cube",
+        labels = labels,
+        update_bbox = FALSE
+    )
+    # Preserve vector_info from the input probs tile (segments are not modified)
+    var_tile[["vector_info"]] <- tile[["vector_info"]]
+    # Set variance_vector_cube + variance_cube chain
+    vector_classes <- c(
+        .conf_vector_s3class("variance_vector_cube"),
+        class(var_tile)
+    )
+    .cube_set_class(var_tile, vector_classes)
 }

@@ -33,15 +33,18 @@
 #'     # get the labels for a probs cube
 #'     labels_probs <- sits_labels(probs_cube)
 #' }
+#' @family metadata
 #' @export
 #'
 sits_labels <- function(data) {
+    .check_set_caller("sits_labels")
     UseMethod("sits_labels", data)
 }
 #' @rdname sits_labels
 #' @export
 #'
 sits_labels.sits <- function(data) {
+    .check_set_caller("sits_labels_sits")
     # pre-condition
     sort(unique(data[["label"]]))
 }
@@ -49,29 +52,34 @@ sits_labels.sits <- function(data) {
 #' @export
 #'
 sits_labels.derived_cube <- function(data) {
+    .check_set_caller("sits_labels_derived_cube")
     data[["labels"]][[1L]]
 }
 #' @rdname sits_labels
 #' @export
 #'
 sits_labels.derived_vector_cube <- function(data) {
+    .check_set_caller("sits_labels_derived_vector_cube")
     data[["labels"]][[1L]]
 }
 #' @rdname sits_labels
 #' @export
 #'
 sits_labels.raster_cube <- function(data) {
+    .check_set_caller("sits_labels_raster_cube")
     stop(.conf("messages", "sits_labels_raster_cube"))
 }
 #' @rdname sits_labels
 #' @export
 #'
 sits_labels.patterns <- function(data) {
+    .check_set_caller("sits_labels_patterns")
     data[["label"]]
 }
 #' @rdname sits_labels
 #' @export
 sits_labels.sits_model <- function(data) {
+    .check_set_caller("sits_labels_sits_model")
     .check_is_sits_model(data)
     # Get labels from ml_model
     .ml_labels(data)
@@ -79,13 +87,14 @@ sits_labels.sits_model <- function(data) {
 #' @rdname sits_labels
 #' @export
 sits_labels.default <- function(data) {
+    .check_set_caller("sits_labels_default")
     data <- tibble::as_tibble(data)
     if (all(.conf("sits_cube_cols") %in% colnames(data))) {
         data <- .cube_find_class(data)
     } else if (all(.conf("sits_tibble_cols") %in% colnames(data))) {
         class(data) <- c("sits", class(data))
     } else {
-        stop(.conf("messages", "sits_labels_raster_cube"))
+        stop(.conf("messages", "sits_labels_default"))
     }
     sits_labels(data)
 }
@@ -108,11 +117,12 @@ sits_labels.default <- function(data) {
 #' sits_labels(cerrado_2classes) <- c("Savanna", "Grasslands")
 #' # see the change
 #' sits_labels(cerrado_2classes)
+#' @family metadata
 #' @export
 `sits_labels<-` <- function(data, value) {
-    .check_set_caller("sits_labels_assign")
+    .check_set_caller("sits_labels<-")
     # check for NA and NULL
-    .check_na_null_parameter(data)
+    .check_data(data)
     # get the meta-type (sits or cube)
     UseMethod("sits_labels<-", data)
 }
@@ -123,6 +133,7 @@ sits_labels.default <- function(data) {
 #'                   labels order returned by \code{\link{sits_labels}}.
 #' @export
 `sits_labels<-.sits` <- function(data, value) {
+    .check_set_caller("sits_labels_assign_sits")
     # does the input data exist?
     .check_samples(data)
     labels <- .samples_labels(data)
@@ -167,116 +178,12 @@ sits_labels.default <- function(data) {
     # precondition
     n_labels_data <- length(.cube_labels(data))
     labels_data <- .cube_labels(data)
-    .check_chr(value,
-        len_min = n_labels_data
-    )
+    .check_that(length(value) == n_labels_data)
     if (.has_not(names(value))) {
         names(value) <- names(labels_data)
     }
     slider::slide_dfr(data, function(row) {
         row[["labels"]] <- list(value)
-        row
-    })
-}
-#' @title Change the labels of a probs vector data cube
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#' @param  data      Probs vector data cube.
-#' @param  value     A character vector used to convert labels.
-#'
-#' @description
-#' A "probs_vector_cube" is a data cube with a set of segments that
-#' contain the probability values of each class for each polygon.
-#' When a user changes the labels of the class, this function
-#' modifies the labels associated to the cube's metadata and
-#' also changes the names in the segments file. The GPKG file
-#' containing the segments and the probability values is replace
-#' with a new file with the desired labels.
-#'
-#' @export
-`sits_labels<-.probs_vector_cube` <- function(data, value) {
-
-    # get the labels for the vector cube
-    labels_orig <- .cube_labels(data)
-    # check if value and labels match
-    .check_chr_parameter(value,
-                         len_max = length(labels_orig),
-                         len_min = length(labels_orig)
-    )
-    # check if there are no NA
-    .check_that(!anyNA(value))
-    # check if there are empty strings
-    .check_that(any(trimws(value) != ""))
-    # name the conversion vector with the original labels
-    names(labels_orig) <- value
-
-    # run for each tile of the cube
-    slider::slide_dfr(data, function(row){
-        # change the labels in the tile
-        row[["labels"]] <- list(value)
-        # read the segments for the tile
-        .segments <- .segments_read_vec(row)
-        # rename column names
-        .segments <- dplyr::rename(.segments, dplyr::all_of(labels_orig))
-        # Prepare and save results as vector
-        .vector_write_vec(
-            v_obj = .segments,
-            file_path = .segments_path(row),
-            append = FALSE
-        )
-        row
-    })
-}
-#' @title Change the labels of a class vector data cube
-#' @author Gilberto Camara, \email{gilberto.camara@@inpe.br}
-#' @param  data      Class vector data cube.
-#' @param  value     A character vector used to convert labels.
-#'
-#' @description
-#' A "class_vector_cube" is a data cube with a set of segments that
-#' contain the probability values of each class for each polygon
-#' and also list the most probable class.
-#' When a user changes the labels of the class, this function
-#' modifies the labels associated to the cube's metadata and
-#' also changes the names in the segments file. The GPKG file
-#' containing the segments and the probability values is replace
-#' with a new file with the desired labels.
-#'
-#' @export
-`sits_labels<-.class_vector_cube` <- function(data, value) {
-
-    # get the labels for the vector cube
-    labels_orig <- .cube_labels(data)
-    # check if value and labels match
-    .check_chr_parameter(value,
-                         len_max = length(labels_orig),
-                         len_min = length(labels_orig)
-    )
-    # check if there are no NA
-    .check_that(!anyNA(value))
-    # check if there are empty strings
-    .check_that(any(trimws(value) != ""))
-    # name the conversion vector with the original labels
-    names(labels_orig) <- value
-    # create a named vector to map the class values
-    names(value) <- unname(labels_orig)
-
-    # run for each tile of the cube
-    slider::slide_dfr(data, function(row){
-        # change the labels in the tile
-        row[["labels"]] <- list(value)
-        # read the segments for the tile
-        # rename column names
-        # rename values in "class" column
-        .segments <- .segments_read_vec(row) |>
-            dplyr::rename(dplyr::all_of(labels_orig)) |>
-            dplyr::mutate(class = value[.data[["class"]]] )
-
-        # Save results in the segments file
-        .vector_write_vec(
-            v_obj = .segments,
-            file_path = .segments_path(row),
-            append = FALSE
-        )
         row
     })
 }
@@ -293,7 +200,7 @@ sits_labels.default <- function(data) {
     } else if (all(.conf("sits_tibble_cols") %in% colnames(data))) {
         class(data) <- c("sits", class(data))
     } else {
-        stop(.conf("messages", "sits_labels_raster_cube"))
+        stop(.conf("messages", "sits_labels_assign_default"))
     }
     sits_labels(data) <- value
     data
@@ -312,9 +219,11 @@ sits_labels.default <- function(data) {
 #' data(cerrado_2classes)
 #' # print the labels
 #' sits_labels_summary(cerrado_2classes)
+#' @family metadata
 #' @export
 #'
 sits_labels_summary <- function(data) {
+    .check_set_caller("sits_labels_summary")
     UseMethod("sits_labels_summary", data)
 }
 
@@ -322,6 +231,7 @@ sits_labels_summary <- function(data) {
 #' @export
 #'
 sits_labels_summary.sits <- function(data) {
+    .check_set_caller("sits_labels_summary_sits")
     warning(.conf("messages", "sits_labels_summary"))
 
     # get frequency table

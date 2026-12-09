@@ -10,8 +10,10 @@
 #'
 #' @examples
 #' sits_timeline(samples_modis_ndvi)
+#' @family metadata
 #' @export
 sits_timeline <- function(data) {
+    .check_set_caller("sits_timeline")
     UseMethod("sits_timeline", data)
 }
 #' @rdname sits_timeline
@@ -25,8 +27,7 @@ sits_timeline.sits <- function(data) {
 #'
 sits_timeline.sits_model <- function(data) {
     .check_is_sits_model(data)
-    samples <- .ml_samples(data)
-    as.Date(samples[["time_series"]][[1L]][["Index"]])
+    .ml_timeline(data)
 }
 #' @rdname sits_timeline
 #' @export

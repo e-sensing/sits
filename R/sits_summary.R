@@ -239,11 +239,12 @@ summary.derived_cube <- function(object, ..., sample_size = 10000L) {
         values <- .raster_sample(rast = r, size = sample_size, na.rm = TRUE)
         # standardize names to avoid issues with different raster layer names
         colnames(values) <- as.character(1:ncol(values))
-        # scale the values
-        band_conf <- .tile_band_conf(tile, band)
-        band_scale <- .scale(band_conf)
-        band_offset <- .offset(band_conf)
-        values <- values * band_scale + band_offset
+        # scale values
+        values <- .tile_scale(
+            tile = tile,
+            band = band,
+            values = values
+        )
         values
     })
     # Combine variance values
@@ -272,6 +273,8 @@ summary.derived_cube <- function(object, ..., sample_size = 10000L) {
 #'                      (integer, min = 1, max = 2048).
 #' @param  intervals    Intervals to calculate the quantiles
 #' @param  quantiles    Quantiles to be shown
+#' @param  seed         Integer seed for the random numbers. The same seed gives
+#'                      the same result.
 #'
 #' @return A summary of a variance cube
 #'
@@ -291,7 +294,7 @@ summary.derived_cube <- function(object, ..., sample_size = 10000L) {
 #'         data = cube, ml_model = rfor_model, output_dir = tempdir()
 #'     )
 #'     variance_cube <- sits_variance(
-#'         data = probs_cube,
+#'         cube = probs_cube,
 #'         output_dir = tempdir()
 #'     )
 #'     summary(variance_cube)
@@ -302,7 +305,10 @@ summary.variance_cube <- function(object, ...,
                                   sample_size = 10000L,
                                   multicores = 2L,
                                   memsize = 2L,
-                                  quantiles = c("75%", "80%", "85%", "90%", "95%", "100%")) {
+                                  quantiles = c(
+                                      "75%", "80%", "85%", "90%", "95%", "100%"
+                                  ),
+                                  seed = NULL) {
     .check_set_caller("summary_variance_cube")
     # preconditions
     .check_is_raster_cube(object)
@@ -313,6 +319,9 @@ summary.variance_cube <- function(object, ...,
     # The following functions define optimal parameters for parallel processing
     # Get block size
     block <- .raster_file_blocksize(.raster_open_rast(.tile_path(object)))
+    # The draw is made per chunk: chunks sized by memsize and multicores
+    # would change the result
+    block <- .jobs_draw_block(block, .tile_size(.tile(object)))
     # Check minimum memory needed to process one block
     job_block_memsize <- .jobs_block_memsize(
         block_size = .block_size(block = block, overlap = 0L),
@@ -326,19 +335,12 @@ summary.variance_cube <- function(object, ...,
         memsize = memsize,
         multicores = multicores
     )
-    # Update block parameter based on the size of memory and number of cores
-    block <- .jobs_optimal_block(
-        job_block_memsize = job_block_memsize,
-        block = block,
-        image_size = .tile_size(.tile(object)),
-        memsize = memsize,
-        multicores = multicores
-    )
     # Prepare parallel processing
-    .parallel_start(
-        workers = multicores, log = FALSE
-    )
-    on.exit(.parallel_stop(), add = TRUE)
+    started <- .parallel_start(workers = multicores)
+    on.exit(.parallel_stop(started), add = TRUE)
+    # Draw from the stream of this call
+    rng_exit <- .rng_enter(seed)
+    on.exit(rng_exit(), add = TRUE)
     # Extract variance values for each tile
     var_values <- slider::slide(object, function(tile) {
         # Generate tile chunks
@@ -377,19 +379,19 @@ summary.variance_cube <- function(object, ...,
             )
             # Standardize names to avoid issues with different raster layer names
             colnames(values) <- as.character(1:ncol(values))
-            # Apply bands configuration to it
-            band_conf <- .tile_band_conf(tile, tile_band)
-            # Scale and offset
-            scale <- .scale(band_conf)
-            offset <- .offset(band_conf)
-            values <- values * scale + offset
+            # scale values
+            values <- .tile_scale(
+                tile = tile,
+                band = tile_band,
+                values = values
+            )
             values
         }, progress = FALSE)
         # Remove extra values that may have been introduced by the additional
         # 15% of samples. This ensures that we always use `sample_size` or
         # fewer samples - never more than the value defined by the user.
         if (nrow(tile_values) >= sample_size) {
-            tile_values <- tile_values[1:sample_size,]
+            tile_values <- tile_values[1:sample_size, ]
         }
         # Return!
         tile_values
@@ -465,6 +467,5 @@ summary.class_cube <- function(object, ...) {
         .message_warnings_slow_area_calculation()
     }
     # Extract cube class areas
-    .cube_area_freq(object) |>
-        dplyr::rename(area_km2 = "area")
+    .cube_area_freq(object)
 }

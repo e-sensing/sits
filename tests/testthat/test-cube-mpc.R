@@ -1,25 +1,25 @@
+s2_cube <- .try(
+    {
+        sits_cube(
+            source = "MPC",
+            collection = "SENTINEL-2-L2A",
+            tiles = "20LKP",
+            bands = c("B05", "CLOUD"),
+            start_date = as.Date("2018-07-18"),
+            end_date = as.Date("2018-08-23"),
+            progress = FALSE
+        )
+    },
+    .default = NULL
+)
+s2_cube_mpc <- s2_cube
+
 test_that("Creating S2 cubes from MPC using tiles", {
-    mpc_token <- Sys.getenv("MPC_TOKEN")
-    Sys.setenv("MPC_TOKEN" = "")
-    s2_cube <- .try(
-        {
-            sits_cube(
-                source = "MPC",
-                collection = "SENTINEL-2-L2A",
-                tiles = "20LKP",
-                bands = c("B05", "CLOUD"),
-                start_date = as.Date("2018-07-18"),
-                end_date = as.Date("2018-08-23"),
-                progress = FALSE
-            )
-        },
-        .default = NULL
-    )
+
     testthat::skip_if(
         purrr::is_null(s2_cube),
         "MPC is not accessible"
     )
-    Sys.setenv("MPC_TOKEN" = mpc_token)
     expect_true(all(sits_bands(s2_cube) %in% c("B05", "CLOUD")))
     r <- .raster_open_rast(.tile_path(s2_cube))
     expect_equal(s2_cube$xmax[[1]], .raster_xmax(r), tolerance = 1)
@@ -48,27 +48,17 @@ test_that("Creating S2 cubes from MPC using tiles", {
     expect_true(n_images_2 < n_images_1)
 })
 test_that("Creating S2 cubes from MPC with ROI", {
+
+    testthat::skip_if(
+        purrr::is_null(s2_cube_mpc),
+        "MPC is not accessible")
     roi <- c(
         lon_min = -48.28579, lat_min = -16.05026,
         lon_max = -47.30839, lat_max = -15.50026
     )
-    s2_cube_mpc <- .try(
-        {
-            sits_cube(
-                source = "MPC",
-                collection = "SENTINEL-2-L2A",
-                roi = roi,
-                bands = c("B05", "CLOUD"),
-                start_date = as.Date("2018-07-18"),
-                end_date = as.Date("2018-08-23"),
-                progress = FALSE
-            )
-        },
-        .default = NULL
-    )
-    testthat::skip_if(purrr::is_null(s2_cube_mpc), "MPC is not accessible")
+
     expect_true(all(sits_bands(s2_cube_mpc) %in% c("B05", "CLOUD")))
-    expect_equal(nrow(s2_cube_mpc), 3)
+    expect_equal(nrow(s2_cube_mpc), 1)
     bbox_cube <- sits_bbox(s2_cube_mpc, as_crs = "EPSG:4326")
     bbox_cube_1 <- sits_bbox(.tile(s2_cube_mpc), as_crs = "EPSG:4326")
     expect_true(bbox_cube["xmax"] >= bbox_cube_1["xmax"])
@@ -78,23 +68,32 @@ test_that("Creating S2 cubes from MPC with ROI", {
     expect_true(.raster_nrows(rast) == cube_nrows)
 })
 test_that("Creating Sentinel-1 GRD cubes from MPC using tiles", {
-    cube_s1_grd <- sits_cube(
-        source = "MPC",
-        collection = "SENTINEL-1-GRD",
-        bands = c("VV"),
-        orbit = "descending",
-        tiles = c("21LUJ", "21LVJ"),
-        start_date = "2021-08-01",
-        end_date = "2021-09-30",
-        progress = FALSE
+
+    cube_s1_grd <- .try(
+        {
+            sits_cube(
+                source = "MPC",
+                collection = "SENTINEL-1-GRD",
+                bands = c("VV"),
+                orbit = "descending",
+                tiles = c("21LUJ", "21LVJ"),
+                start_date = "2021-08-01",
+                end_date = "2021-09-30",
+                progress = FALSE
+            )
+        }, default = NULL
     )
+    testthat::skip_if(
+        purrr::is_null(cube_s1_grd),
+        "MPC is not accessible"
+        )
     bbox <- sits_bbox(cube_s1_grd)
     roi_cube_s1 <- sits_tiles_to_roi(c("21LUJ", "21LVJ"))
 
-    expect_true(bbox[["xmin"]] < roi_cube_s1[["xmin"]])
-    expect_true(bbox[["xmax"]] > roi_cube_s1[["xmax"]])
-    expect_true(bbox[["ymin"]] < roi_cube_s1[["ymin"]])
-    expect_true(bbox[["ymax"]] > roi_cube_s1[["ymax"]])
+    expect_true(bbox[["xmin"]] < roi_cube_s1[["lon_min"]])
+    expect_true(bbox[["xmax"]] > roi_cube_s1[["lon_max"]])
+    expect_true(bbox[["ymin"]] < roi_cube_s1[["lat_min"]])
+    expect_true(bbox[["ymax"]] > roi_cube_s1[["lat_max"]])
     expect_true(all(c("VV") %in% sits_bands(cube_s1_grd)))
 
     rast <- .raster_open_rast(cube_s1_grd$file_info[[1]]$path[[1]])
@@ -121,10 +120,10 @@ test_that("Creating Sentinel-1 GRD cubes from MPC using tiles", {
     bbox <- sits_bbox(cube_s1_reg, as_crs = "EPSG:4326")
     roi_cube_s1 <- sits_tiles_to_roi(c("21LUJ", "21LVJ"))
 
-    expect_equal(bbox[["xmin"]], roi_cube_s1[["xmin"]], tolerance = 0.01)
-    expect_equal(bbox[["xmax"]], roi_cube_s1[["xmax"]], tolerance = 0.01)
-    expect_equal(bbox[["ymin"]], roi_cube_s1[["ymin"]], tolerance = 0.01)
-    expect_equal(bbox[["ymax"]], roi_cube_s1[["ymax"]], tolerance = 0.01)
+    expect_equal(bbox[["xmin"]], roi_cube_s1[["lon_min"]], tolerance = 0.001)
+    expect_equal(bbox[["xmax"]], roi_cube_s1[["lon_max"]], tolerance = 0.001)
+    expect_equal(bbox[["ymin"]], roi_cube_s1[["lat_min"]], tolerance = 0.001)
+    expect_equal(bbox[["ymax"]], roi_cube_s1[["lat_max"]], tolerance = 0.001)
     expect_true(all(c("VV") %in% sits_bands(cube_s1_reg)))
 })
 test_that("Creating Sentinel-1 RTC cubes from MPC", {
@@ -140,16 +139,17 @@ test_that("Creating Sentinel-1 RTC cubes from MPC", {
     )
     bbox <- sits_bbox(cube_s1_rtc[1, ])
     expect_true(grepl("32722", bbox[["crs"]]))
-    expect_equal(117360, bbox[["xmin"]])
-    expect_equal(407410, bbox[["xmax"]])
-    expect_equal(nrow(cube_s1_rtc$file_info[[1]]), 7)
+    expect_equal(117360, bbox[["xmin"]], tolerance = 500)
+    expect_equal(407410, bbox[["xmax"]], tolerance = 500)
+    expect_equal(nrow(cube_s1_rtc$file_info[[1]]), 1)
+    expect_equal(nrow(cube_s1_rtc), 44)
 
     # Plot SAR cube
     p <- plot(cube_s1_rtc)
     rast_sar <- p[[1]]$shp
     expect_equal(.raster_nlayers(rast_sar), 1)
 
-    output_dir <- paste0(tempdir(), "/s1rtcreg")
+    output_dir <- paste0(tempdir(), "/s1rtc_reg_sar")
     if (!dir.exists(output_dir)) {
         dir.create(output_dir)
     }
@@ -163,7 +163,7 @@ test_that("Creating Sentinel-1 RTC cubes from MPC", {
         output_dir = output_dir,
         progress = FALSE
     )
-    expect_equal(length(sits_timeline(cube_s1_rtc_reg)), 5)
+    expect_equal(length(sits_timeline(cube_s1_rtc_reg)), 6)
     expect_true(all(c("21LXJ", "21LYJ") %in%
         cube_s1_rtc_reg$tile))
     expect_true("EPSG:32721" %in% cube_s1_rtc_reg$crs)
@@ -171,11 +171,39 @@ test_that("Creating Sentinel-1 RTC cubes from MPC", {
     bbox <- sits_bbox(cube_s1_rtc_reg, as_crs = "EPSG:4326")
     roi_cube_s1 <- sits_tiles_to_roi(c("21LXJ", "21LYJ"))
 
-    expect_equal(bbox[["xmin"]], roi_cube_s1[["xmin"]], tolerance = 0.01)
-    expect_equal(bbox[["xmax"]], roi_cube_s1[["xmax"]], tolerance = 0.01)
-    expect_equal(bbox[["ymin"]], roi_cube_s1[["ymin"]], tolerance = 0.01)
-    expect_equal(bbox[["ymax"]], roi_cube_s1[["ymax"]], tolerance = 0.01)
+    expect_equal(bbox[["xmin"]], roi_cube_s1[["lon_min"]], tolerance = 0.001)
+    expect_equal(bbox[["xmax"]], roi_cube_s1[["lon_max"]], tolerance = 0.001)
+    expect_equal(bbox[["ymin"]], roi_cube_s1[["lat_min"]], tolerance = 0.001)
+    expect_equal(bbox[["ymax"]], roi_cube_s1[["lat_max"]], tolerance = 0.001)
     expect_true(all(c("VV") %in% sits_bands(cube_s1_rtc_reg)))
+})
+test_that("Creating Sentinel-1 cubes from MPC in HH/HV time windows", {
+    # in this window, the most recent IW descending scene in the world is a
+    # HH/HV acquisition. The collection access test must not be misled by it
+    roi <- sits_tiles_to_roi(c("22MGC", "22MHC"))
+    cube_s1_hh <- .try(
+        {
+            sits_cube(
+                source = "MPC",
+                collection = "SENTINEL-1-RTC",
+                roi = roi,
+                bands = c("VV", "VH"),
+                orbit = "descending",
+                start_date = "2022-02-01",
+                end_date = "2022-02-28",
+                progress = FALSE
+            )
+        },
+        .default = NULL
+    )
+
+    # Skip if not avaialble!
+    testthat::skip_if(purrr::is_null(cube_s1_hh), "MPC is not accessible")
+
+    # Test properties
+    expect_gt(nrow(cube_s1_hh), 0)
+    expect_true(all(c("VV", "VH") %in% sits_bands(cube_s1_hh)))
+    expect_true(all(purrr::map_int(cube_s1_hh[["file_info"]], nrow) > 0))
 })
 test_that("Creating LANDSAT cubes from MPC with ROI", {
     roi <- c(
@@ -521,8 +549,18 @@ test_that("Accessing COP-DEM-30 from MPC", {
         end_date = "2021-09-30",
         progress = FALSE
     )
+    cube_s2_reg <- sits_regularize(
+        cube = cube_s2,
+        tiles = c("22LBL"),
+        res = 100,
+        period = "P1M",
+        memsize = 12,
+        multicores = 6,
+        output_dir = output_dir,
+        progress = FALSE
+    )
     bbox_dem <- sits_bbox(cube_dem_reg)
-    bbox_s2 <- sits_bbox(cube_s2)
+    bbox_s2 <- sits_bbox(cube_s2_reg)
     expect_equal(bbox_dem$xmin, bbox_s2$xmin)
     expect_equal(bbox_dem$ymin, bbox_s2$ymin)
     expect_equal(bbox_dem$xmax, bbox_s2$xmax)

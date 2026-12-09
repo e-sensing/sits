@@ -12,59 +12,15 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
-// C_dnorm
-arma::mat C_dnorm(const arma::mat& mtx, const double mean, const double std);
-RcppExport SEXP _sits_C_dnorm(SEXP mtxSEXP, SEXP meanSEXP, SEXP stdSEXP) {
+// C_as_array_inplace
+SEXP C_as_array_inplace(SEXP x, IntegerVector dim);
+RcppExport SEXP _sits_C_as_array_inplace(SEXP xSEXP, SEXP dimSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::mat& >::type mtx(mtxSEXP);
-    Rcpp::traits::input_parameter< const double >::type mean(meanSEXP);
-    Rcpp::traits::input_parameter< const double >::type std(stdSEXP);
-    rcpp_result_gen = Rcpp::wrap(C_dnorm(mtx, mean, std));
-    return rcpp_result_gen;
-END_RCPP
-}
-// C_bayts_calc_sub
-arma::rowvec C_bayts_calc_sub(const arma::mat& x, const arma::mat& y);
-RcppExport SEXP _sits_C_bayts_calc_sub(SEXP xSEXP, SEXP ySEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::mat& >::type x(xSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type y(ySEXP);
-    rcpp_result_gen = Rcpp::wrap(C_bayts_calc_sub(x, y));
-    return rcpp_result_gen;
-END_RCPP
-}
-// C_bayts_calc_nf
-arma::mat C_bayts_calc_nf(arma::mat& ts, const arma::mat& mean, const arma::mat& sd, const arma::uword& n_times, const arma::mat& quantile_values, const arma::vec& bwf);
-RcppExport SEXP _sits_C_bayts_calc_nf(SEXP tsSEXP, SEXP meanSEXP, SEXP sdSEXP, SEXP n_timesSEXP, SEXP quantile_valuesSEXP, SEXP bwfSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< arma::mat& >::type ts(tsSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type mean(meanSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type sd(sdSEXP);
-    Rcpp::traits::input_parameter< const arma::uword& >::type n_times(n_timesSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type quantile_values(quantile_valuesSEXP);
-    Rcpp::traits::input_parameter< const arma::vec& >::type bwf(bwfSEXP);
-    rcpp_result_gen = Rcpp::wrap(C_bayts_calc_nf(ts, mean, sd, n_times, quantile_values, bwf));
-    return rcpp_result_gen;
-END_RCPP
-}
-// C_bayts_detect_changes
-arma::mat C_bayts_detect_changes(const arma::mat& p_res, const arma::uword& start_detection, const arma::uword& end_detection, const double& threshold, const double& chi);
-RcppExport SEXP _sits_C_bayts_detect_changes(SEXP p_resSEXP, SEXP start_detectionSEXP, SEXP end_detectionSEXP, SEXP thresholdSEXP, SEXP chiSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::mat& >::type p_res(p_resSEXP);
-    Rcpp::traits::input_parameter< const arma::uword& >::type start_detection(start_detectionSEXP);
-    Rcpp::traits::input_parameter< const arma::uword& >::type end_detection(end_detectionSEXP);
-    Rcpp::traits::input_parameter< const double& >::type threshold(thresholdSEXP);
-    Rcpp::traits::input_parameter< const double& >::type chi(chiSEXP);
-    rcpp_result_gen = Rcpp::wrap(C_bayts_detect_changes(p_res, start_detection, end_detection, threshold, chi));
+    Rcpp::traits::input_parameter< SEXP >::type x(xSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type dim(dimSEXP);
+    rcpp_result_gen = Rcpp::wrap(C_as_array_inplace(x, dim));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -92,15 +48,15 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// dtw_distance
-double dtw_distance(const NumericMatrix& ts1, const NumericMatrix& ts2);
-RcppExport SEXP _sits_dtw_distance(SEXP ts1SEXP, SEXP ts2SEXP) {
+// dtw2vec_cpp
+double dtw2vec_cpp(NumericVector x, NumericVector y);
+RcppExport SEXP _sits_dtw2vec_cpp(SEXP xSEXP, SEXP ySEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const NumericMatrix& >::type ts1(ts1SEXP);
-    Rcpp::traits::input_parameter< const NumericMatrix& >::type ts2(ts2SEXP);
-    rcpp_result_gen = Rcpp::wrap(dtw_distance(ts1, ts2));
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type y(ySEXP);
+    rcpp_result_gen = Rcpp::wrap(dtw2vec_cpp(x, y));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -488,6 +444,16 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kohonen_cosine
+XPtr<DistanceFunctionPtr> kohonen_cosine();
+RcppExport SEXP _sits_kohonen_cosine() {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    rcpp_result_gen = Rcpp::wrap(kohonen_cosine());
+    return rcpp_result_gen;
+END_RCPP
+}
 // kohonen_object_distances
 NumericVector kohonen_object_distances(NumericMatrix data, IntegerVector numVars, IntegerMatrix numNAs, XPtr<DistanceFunctionPtr> distanceFunction, NumericVector weights);
 RcppExport SEXP _sits_kohonen_object_distances(SEXP dataSEXP, SEXP numVarsSEXP, SEXP numNAsSEXP, SEXP distanceFunctionSEXP, SEXP weightsSEXP) {
@@ -616,16 +582,16 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// C_normalize_data
-arma::mat C_normalize_data(const arma::mat& data, const arma::rowvec& min, const arma::rowvec& max);
-RcppExport SEXP _sits_C_normalize_data(SEXP dataSEXP, SEXP minSEXP, SEXP maxSEXP) {
+// C_normalize_data_inplace
+NumericMatrix C_normalize_data_inplace(NumericMatrix data, NumericVector min, NumericVector max);
+RcppExport SEXP _sits_C_normalize_data_inplace(SEXP dataSEXP, SEXP minSEXP, SEXP maxSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::mat& >::type data(dataSEXP);
-    Rcpp::traits::input_parameter< const arma::rowvec& >::type min(minSEXP);
-    Rcpp::traits::input_parameter< const arma::rowvec& >::type max(maxSEXP);
-    rcpp_result_gen = Rcpp::wrap(C_normalize_data(data, min, max));
+    Rcpp::traits::input_parameter< NumericMatrix >::type data(dataSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type min(minSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type max(maxSEXP);
+    rcpp_result_gen = Rcpp::wrap(C_normalize_data_inplace(data, min, max));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -801,6 +767,38 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// C_terra_sampling_random_candidates
+Rcpp::DataFrame C_terra_sampling_random_candidates(Rcpp::NumericVector bbox_xmin, Rcpp::NumericVector bbox_xmax, Rcpp::NumericVector bbox_ymin, Rcpp::NumericVector bbox_ymax, Rcpp::NumericVector areas, Rcpp::IntegerVector n_points, bool lonlat, unsigned int seed);
+RcppExport SEXP _sits_C_terra_sampling_random_candidates(SEXP bbox_xminSEXP, SEXP bbox_xmaxSEXP, SEXP bbox_yminSEXP, SEXP bbox_ymaxSEXP, SEXP areasSEXP, SEXP n_pointsSEXP, SEXP lonlatSEXP, SEXP seedSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type bbox_xmin(bbox_xminSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type bbox_xmax(bbox_xmaxSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type bbox_ymin(bbox_yminSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type bbox_ymax(bbox_ymaxSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type areas(areasSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type n_points(n_pointsSEXP);
+    Rcpp::traits::input_parameter< bool >::type lonlat(lonlatSEXP);
+    Rcpp::traits::input_parameter< unsigned int >::type seed(seedSEXP);
+    rcpp_result_gen = Rcpp::wrap(C_terra_sampling_random_candidates(bbox_xmin, bbox_xmax, bbox_ymin, bbox_ymax, areas, n_points, lonlat, seed));
+    return rcpp_result_gen;
+END_RCPP
+}
+// C_terra_sampling_filter_and_trim
+Rcpp::IntegerVector C_terra_sampling_filter_and_trim(Rcpp::List hit_mat, Rcpp::IntegerVector poly_ids, Rcpp::IntegerVector n_per_feature, unsigned int seed);
+RcppExport SEXP _sits_C_terra_sampling_filter_and_trim(SEXP hit_matSEXP, SEXP poly_idsSEXP, SEXP n_per_featureSEXP, SEXP seedSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::List >::type hit_mat(hit_matSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type poly_ids(poly_idsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type n_per_feature(n_per_featureSEXP);
+    Rcpp::traits::input_parameter< unsigned int >::type seed(seedSEXP);
+    rcpp_result_gen = Rcpp::wrap(C_terra_sampling_filter_and_trim(hit_mat, poly_ids, n_per_feature, seed));
+    return rcpp_result_gen;
+END_RCPP
+}
 // C_max_sampling
 DataFrame C_max_sampling(const NumericVector& x, int nrows, int ncols, int window_size);
 RcppExport SEXP _sits_C_max_sampling(SEXP xSEXP, SEXP nrowsSEXP, SEXP ncolsSEXP, SEXP window_sizeSEXP) {
@@ -830,6 +828,35 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// segment_variance
+arma::mat segment_variance(const arma::mat& logits, const IntegerVector& ids, const arma::uword n_segments, const double neigh_fraction);
+RcppExport SEXP _sits_segment_variance(SEXP logitsSEXP, SEXP idsSEXP, SEXP n_segmentsSEXP, SEXP neigh_fractionSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type logits(logitsSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type ids(idsSEXP);
+    Rcpp::traits::input_parameter< const arma::uword >::type n_segments(n_segmentsSEXP);
+    Rcpp::traits::input_parameter< const double >::type neigh_fraction(neigh_fractionSEXP);
+    rcpp_result_gen = Rcpp::wrap(segment_variance(logits, ids, n_segments, neigh_fraction));
+    return rcpp_result_gen;
+END_RCPP
+}
+// segment_bayes
+arma::mat segment_bayes(const arma::mat& logits, const IntegerVector& ids, const arma::uword n_segments, const double neigh_fraction, const arma::rowvec& smoothness);
+RcppExport SEXP _sits_segment_bayes(SEXP logitsSEXP, SEXP idsSEXP, SEXP n_segmentsSEXP, SEXP neigh_fractionSEXP, SEXP smoothnessSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type logits(logitsSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type ids(idsSEXP);
+    Rcpp::traits::input_parameter< const arma::uword >::type n_segments(n_segmentsSEXP);
+    Rcpp::traits::input_parameter< const double >::type neigh_fraction(neigh_fractionSEXP);
+    Rcpp::traits::input_parameter< const arma::rowvec& >::type smoothness(smoothnessSEXP);
+    rcpp_result_gen = Rcpp::wrap(segment_bayes(logits, ids, n_segments, neigh_fraction, smoothness));
+    return rcpp_result_gen;
+END_RCPP
+}
 // bayes_smoother_fraction
 NumericVector bayes_smoother_fraction(const NumericMatrix& logits, const int& nrows, const int& ncols, const int& window_size, const NumericVector& smoothness, const double& neigh_fraction);
 RcppExport SEXP _sits_bayes_smoother_fraction(SEXP logitsSEXP, SEXP nrowsSEXP, SEXP ncolsSEXP, SEXP window_sizeSEXP, SEXP smoothnessSEXP, SEXP neigh_fractionSEXP) {
@@ -843,60 +870,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const NumericVector& >::type smoothness(smoothnessSEXP);
     Rcpp::traits::input_parameter< const double& >::type neigh_fraction(neigh_fractionSEXP);
     rcpp_result_gen = Rcpp::wrap(bayes_smoother_fraction(logits, nrows, ncols, window_size, smoothness, neigh_fraction));
-    return rcpp_result_gen;
-END_RCPP
-}
-// smooth_sg
-arma::vec smooth_sg(const arma::vec& data, const arma::mat& f_res, const int& p, const int& n);
-RcppExport SEXP _sits_smooth_sg(SEXP dataSEXP, SEXP f_resSEXP, SEXP pSEXP, SEXP nSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::vec& >::type data(dataSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type f_res(f_resSEXP);
-    Rcpp::traits::input_parameter< const int& >::type p(pSEXP);
-    Rcpp::traits::input_parameter< const int& >::type n(nSEXP);
-    rcpp_result_gen = Rcpp::wrap(smooth_sg(data, f_res, p, n));
-    return rcpp_result_gen;
-END_RCPP
-}
-// smooth_sg_mtx
-arma::mat smooth_sg_mtx(const arma::mat& data, const arma::mat& f_res, const int& p, const int& n);
-RcppExport SEXP _sits_smooth_sg_mtx(SEXP dataSEXP, SEXP f_resSEXP, SEXP pSEXP, SEXP nSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::mat& >::type data(dataSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type f_res(f_resSEXP);
-    Rcpp::traits::input_parameter< const int& >::type p(pSEXP);
-    Rcpp::traits::input_parameter< const int& >::type n(nSEXP);
-    rcpp_result_gen = Rcpp::wrap(smooth_sg_mtx(data, f_res, p, n));
-    return rcpp_result_gen;
-END_RCPP
-}
-// smooth_whit
-NumericVector smooth_whit(const NumericVector& data, const double& lambda, const int& length);
-RcppExport SEXP _sits_smooth_whit(SEXP dataSEXP, SEXP lambdaSEXP, SEXP lengthSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const NumericVector& >::type data(dataSEXP);
-    Rcpp::traits::input_parameter< const double& >::type lambda(lambdaSEXP);
-    Rcpp::traits::input_parameter< const int& >::type length(lengthSEXP);
-    rcpp_result_gen = Rcpp::wrap(smooth_whit(data, lambda, length));
-    return rcpp_result_gen;
-END_RCPP
-}
-// smooth_whit_mtx
-NumericMatrix smooth_whit_mtx(const NumericMatrix& data, const double& lambda, const int& length);
-RcppExport SEXP _sits_smooth_whit_mtx(SEXP dataSEXP, SEXP lambdaSEXP, SEXP lengthSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const NumericMatrix& >::type data(dataSEXP);
-    Rcpp::traits::input_parameter< const double& >::type lambda(lambdaSEXP);
-    Rcpp::traits::input_parameter< const int& >::type length(lengthSEXP);
-    rcpp_result_gen = Rcpp::wrap(smooth_whit_mtx(data, lambda, length));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -946,13 +919,10 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_sits_C_dnorm", (DL_FUNC) &_sits_C_dnorm, 3},
-    {"_sits_C_bayts_calc_sub", (DL_FUNC) &_sits_C_bayts_calc_sub, 2},
-    {"_sits_C_bayts_calc_nf", (DL_FUNC) &_sits_C_bayts_calc_nf, 6},
-    {"_sits_C_bayts_detect_changes", (DL_FUNC) &_sits_C_bayts_detect_changes, 5},
+    {"_sits_C_as_array_inplace", (DL_FUNC) &_sits_C_as_array_inplace, 2},
     {"_sits_weighted_probs", (DL_FUNC) &_sits_weighted_probs, 2},
     {"_sits_weighted_uncert_probs", (DL_FUNC) &_sits_weighted_uncert_probs, 2},
-    {"_sits_dtw_distance", (DL_FUNC) &_sits_dtw_distance, 2},
+    {"_sits_dtw2vec_cpp", (DL_FUNC) &_sits_dtw2vec_cpp, 2},
     {"_sits_C_glcm_contrast", (DL_FUNC) &_sits_C_glcm_contrast, 6},
     {"_sits_C_glcm_dissimilarity", (DL_FUNC) &_sits_C_glcm_dissimilarity, 6},
     {"_sits_C_glcm_homogeneity", (DL_FUNC) &_sits_C_glcm_homogeneity, 6},
@@ -981,6 +951,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sits_C_kernel_modal", (DL_FUNC) &_sits_C_kernel_modal, 5},
     {"_sits_kohonen_dtw", (DL_FUNC) &_sits_kohonen_dtw, 0},
     {"_sits_kohonen_euclidean", (DL_FUNC) &_sits_kohonen_euclidean, 0},
+    {"_sits_kohonen_cosine", (DL_FUNC) &_sits_kohonen_cosine, 0},
     {"_sits_kohonen_object_distances", (DL_FUNC) &_sits_kohonen_object_distances, 5},
     {"_sits_RcppMap", (DL_FUNC) &_sits_RcppMap, 6},
     {"_sits_RcppSupersom", (DL_FUNC) &_sits_RcppSupersom, 10},
@@ -989,7 +960,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sits_C_label_max_prob", (DL_FUNC) &_sits_C_label_max_prob, 1},
     {"_sits_batch_calc", (DL_FUNC) &_sits_batch_calc, 2},
     {"_sits_C_nnls_solver_batch", (DL_FUNC) &_sits_C_nnls_solver_batch, 5},
-    {"_sits_C_normalize_data", (DL_FUNC) &_sits_C_normalize_data, 3},
+    {"_sits_C_normalize_data_inplace", (DL_FUNC) &_sits_C_normalize_data_inplace, 3},
     {"_sits_C_temp_max", (DL_FUNC) &_sits_C_temp_max, 1},
     {"_sits_C_temp_min", (DL_FUNC) &_sits_C_temp_min, 1},
     {"_sits_C_temp_mean", (DL_FUNC) &_sits_C_temp_mean, 1},
@@ -1005,13 +976,13 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sits_C_temp_iqr", (DL_FUNC) &_sits_C_temp_iqr, 1},
     {"_sits_C_sampling_stratified_generate_weights", (DL_FUNC) &_sits_C_sampling_stratified_generate_weights, 4},
     {"_sits_C_sampling_stratified_select_cells", (DL_FUNC) &_sits_C_sampling_stratified_select_cells, 5},
+    {"_sits_C_terra_sampling_random_candidates", (DL_FUNC) &_sits_C_terra_sampling_random_candidates, 8},
+    {"_sits_C_terra_sampling_filter_and_trim", (DL_FUNC) &_sits_C_terra_sampling_filter_and_trim, 4},
     {"_sits_C_max_sampling", (DL_FUNC) &_sits_C_max_sampling, 4},
     {"_sits_bayes_var", (DL_FUNC) &_sits_bayes_var, 5},
+    {"_sits_segment_variance", (DL_FUNC) &_sits_segment_variance, 4},
+    {"_sits_segment_bayes", (DL_FUNC) &_sits_segment_bayes, 5},
     {"_sits_bayes_smoother_fraction", (DL_FUNC) &_sits_bayes_smoother_fraction, 6},
-    {"_sits_smooth_sg", (DL_FUNC) &_sits_smooth_sg, 4},
-    {"_sits_smooth_sg_mtx", (DL_FUNC) &_sits_smooth_sg_mtx, 4},
-    {"_sits_smooth_whit", (DL_FUNC) &_sits_smooth_whit, 3},
-    {"_sits_smooth_whit_mtx", (DL_FUNC) &_sits_smooth_whit_mtx, 3},
     {"_sits_softmax", (DL_FUNC) &_sits_softmax, 1},
     {"_sits_C_entropy_probs", (DL_FUNC) &_sits_C_entropy_probs, 1},
     {"_sits_C_margin_probs", (DL_FUNC) &_sits_C_margin_probs, 1},
