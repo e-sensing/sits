@@ -1,10 +1,14 @@
 #' @title Get file base name
+#' @name .file_base
 #' @noRd
 #' @author Rolf Simoes, \email{rolfsimoes@@gmail.com}
+#' @description Removes the directory and the URL query from a file name.
+#' The directory ends at the last slash or backslash.
 #' @param file   File name
 #' @return      File base name
 .file_base <- function(file) {
-    gsub("[?].*$", "", gsub("^.*/", "", file))
+    # normalizePath() and tempfile() separate with "\\" on Windows
+    gsub("[?].*$", "", gsub("^.*[/\\\\]", "", file))
 }
 #' @title Get file base name
 #' @noRd
