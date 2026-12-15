@@ -9,7 +9,9 @@ sits_sampling_design(
   expected_ua = 0.75,
   alloc_options = c(100L, 75L, 50L),
   std_err = 0.01,
-  rare_class_prop = 0.1
+  rare_class_prop = 0.1,
+  min_samples = NULL,
+  max_samples = NULL
 )
 }
 \arguments{
@@ -22,6 +24,10 @@ sits_sampling_design(
 \item{std_err}{Standard error we would like to achieve}
 
 \item{rare_class_prop}{Proportional area limit for rare classes}
+
+\item{min_samples}{Minimum samples from each class for Neyman allocation}
+
+\item{max_samples}{Maximum samples from each class for Neyman allocation}
 }
 \value{
 A matrix with options to decide allocation
@@ -73,16 +79,16 @@ Good practices for estimating area and assessing accuracy of land change.
 Remote Sensing of Environment, 148, pp. 42-57.
 }
 \seealso{
-Other training data:
-\code{\link[=sits_confidence_sampling]{sits_confidence_sampling()}},
-\code{\link[=sits_geo_dist]{sits_geo_dist()}},
-\code{\link[=sits_get_data]{sits_get_data()}},
-\code{\link[=sits_patterns]{sits_patterns()}},
-\code{\link[=sits_random_sampling]{sits_random_sampling()}},
-\code{\link[=sits_reduce_imbalance]{sits_reduce_imbalance()}},
-\code{\link[=sits_sample]{sits_sample()}},
-\code{\link[=sits_stratified_sampling]{sits_stratified_sampling()}},
-\code{\link[=sits_uncertainty_sampling]{sits_uncertainty_sampling()}}
+Other training data: 
+\code{\link{sits_confidence_sampling}()},
+\code{\link{sits_geo_dist}()},
+\code{\link{sits_get_data}()},
+\code{\link{sits_patterns}()},
+\code{\link{sits_random_sampling}()},
+\code{\link{sits_reduce_imbalance}()},
+\code{\link{sits_sample}()},
+\code{\link{sits_stratified_sampling}()},
+\code{\link{sits_uncertainty_sampling}()}
 }
 \author{
 Gilberto Camara, \email{gilberto.camara@inpe.br}

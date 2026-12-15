@@ -3520,3 +3520,68 @@
     )
     .check_lgl_parameter(verbose)
 }
+
+#' @title Check parameters of the constrained Neyman allocation
+#' @name .check_neyman_allocation
+#' @keywords internal
+#' @noRd
+#' @param prop         Proportion of area of each class (named vector).
+#' @param std_dev      Standard deviation of each stratum.
+#' @param sample_size  Total number of samples to be allocated.
+#' @param min_samples  Minimum samples per class (scalar or named vector).
+#' @param max_samples  Maximum samples per class (scalar or named vector).
+#' @return Called for side effects.
+.check_neyman_allocation <- function(prop,
+                                     std_dev,
+                                     sample_size,
+                                     min_samples,
+                                     max_samples) {
+    labels <- names(prop)
+    # class-specific constraints must be named after the classes
+    .check_neyman_quota_names <- function(x, key) {
+        .check_that(
+            length(x) == 1L ||
+                (.has(names(x)) &&
+                    !anyDuplicated(names(x)) &&
+                    setequal(names(x), labels)),
+            msg = .conf("messages", key)
+        )
+    }
+    .check_neyman_quota_names(
+        min_samples, "sits_sampling_design_min_samples_names"
+    )
+    .check_neyman_quota_names(
+        max_samples, "sits_sampling_design_max_samples_names"
+    )
+    # expand scalar constraints and align named ones with the labels
+    expand <- function(x) {
+        if (length(x) == 1L) rep_len(x, length(labels)) else unname(x[labels])
+    }
+    min_vals <- expand(min_samples)
+    max_vals <- expand(max_samples)
+    .check_that(
+        all(is.finite(prop)) && all(prop > 0) &&
+            all(is.finite(std_dev)) && all(std_dev >= 0),
+        msg = .conf("messages", "sits_sampling_design_prop_sd")
+    )
+    .check_that(
+        length(sample_size) == 1L && is.finite(sample_size) &&
+            sample_size == floor(sample_size) && sample_size >= 1L,
+        msg = .conf("messages", "sits_sampling_design_sample_size")
+    )
+    .check_that(
+        all(is.finite(min_vals)) && all(min_vals >= 1L) &&
+            all(min_vals == floor(min_vals)) &&
+            !anyNA(max_vals) && all(max_vals >= min_vals) &&
+            all(max_vals == floor(max_vals)),
+        msg = .conf("messages", "sits_sampling_design_quotas")
+    )
+    .check_that(
+        sum(min_vals) <= sample_size,
+        msg = .conf("messages", "sits_sampling_design_min_budget")
+    )
+    .check_that(
+        sum(max_vals) >= sample_size,
+        msg = .conf("messages", "sits_sampling_design_max_budget")
+    )
+}
