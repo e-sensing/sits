@@ -129,9 +129,64 @@ test_that("Sampling design", {
 
     expect_true(all(c(
         "prop", "expected_ua", "std_dev", "equal",
-        "alloc_100", "alloc_prop"
+        "alloc_100", "alloc_prop", "alloc_neyman",
+        "alloc_neyman_constrained"
     )
     %in% colnames(sampling_design)))
+
+    # Neyman allocations use the whole sample size
+    sample_size <- sum(sampling_design[, "alloc_neyman"])
+    expect_equal(
+        sum(sampling_design[, "alloc_neyman_constrained"]), sample_size
+    )
+    # constrained allocation respects the quotas
+    labels <- rownames(sampling_design)
+    min_quota <- stats::setNames(rep(20L, length(labels)), labels)
+    design_min <- sits_sampling_design(label_cube, expected_ua,
+        alloc_options = c(100), min_samples = min_quota
+    )
+    expect_true(all(design_min[, "alloc_neyman_constrained"] >= 20L))
+    design_max <- sits_sampling_design(label_cube, expected_ua,
+        alloc_options = c(100), max_samples = sample_size
+    )
+    expect_equal(
+        design_max[, "alloc_neyman_constrained"],
+        design_max[, "alloc_neyman"]
+    )
+
+    # invalid Neyman constraints
+    expect_error(
+        sits_sampling_design(label_cube, expected_ua,
+            min_samples = c(1L, 2L)
+        ),
+        "min_samples must be named"
+    )
+    expect_error(
+        sits_sampling_design(label_cube, expected_ua,
+            max_samples = c(1L, 2L)
+        ),
+        "max_samples must be named"
+    )
+    expect_error(
+        sits_sampling_design(label_cube, expected_ua, min_samples = 0L),
+        "invalid minimum or maximum quotas"
+    )
+    expect_error(
+        sits_sampling_design(label_cube, expected_ua,
+            min_samples = 1L, max_samples = 0L
+        ),
+        "invalid minimum or maximum quotas"
+    )
+    expect_error(
+        sits_sampling_design(label_cube, expected_ua,
+            min_samples = sample_size
+        ),
+        "minimum quotas exceed"
+    )
+    expect_error(
+        sits_sampling_design(label_cube, expected_ua, max_samples = 1L),
+        "maximum quotas cannot"
+    )
 
     # select samples
     shp_file <- paste0(tempdir(), "/strata.shp")
@@ -201,7 +256,8 @@ test_that("Sampling design from vector cube", {
 
     expect_true(all(c(
         "prop", "expected_ua", "std_dev", "equal",
-        "alloc_100", "alloc_prop"
+        "alloc_100", "alloc_prop", "alloc_neyman",
+        "alloc_neyman_constrained"
     )
     %in% colnames(sampling_design)))
 
@@ -258,7 +314,8 @@ test_that("Sampling design with class cube from STAC", {
 
     expect_true(all(c(
         "prop", "expected_ua", "std_dev", "equal",
-        "alloc_100", "alloc_75", "alloc_50", "alloc_prop"
+        "alloc_100", "alloc_75", "alloc_50", "alloc_prop",
+        "alloc_neyman", "alloc_neyman_constrained"
     )
     %in% colnames(sampling_design)))
 

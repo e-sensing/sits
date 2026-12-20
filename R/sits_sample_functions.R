@@ -398,6 +398,8 @@ sits_confidence_sampling <- function(probs_cube,
 #' @param  alloc_options        Fixed sample allocation for rare classes
 #' @param  std_err              Standard error we would like to achieve
 #' @param  rare_class_prop      Proportional area limit for rare classes
+#' @param  min_samples           Minimum samples from each class for Neyman allocation
+#' @param  max_samples           Maximum samples from each class for Neyman allocation
 #'
 #'
 #' @return A matrix with options to decide allocation
@@ -449,7 +451,9 @@ sits_sampling_design <- function(cube,
                                  expected_ua = 0.75,
                                  alloc_options = c(100L, 75L, 50L),
                                  std_err = 0.01,
-                                 rare_class_prop = 0.1) {
+                                 rare_class_prop = 0.1,
+                                 min_samples = NULL,
+                                 max_samples = NULL) {
     .check_set_caller("sits_sampling_design")
     # check the cube is valid
     .check_that(inherits(cube, "class_cube") ||
@@ -518,10 +522,100 @@ sits_sampling_design <- function(cube,
     alloc_options <- do.call(cbind, alloc_options_lst)
     # final option is the proportional allocation
     alloc_prop <- round(prop * sample_size)
+
+    # CONSTRAINED NEYMAN ALLOCATION
+    .neyman_constrained <- function(prop,
+                                    std_dev,
+                                    sample_size,
+                                    min_samples = 1L,
+                                    max_samples = Inf) {
+        labels <- names(prop)
+        # check the input parameters
+        .check_neyman_allocation(
+            prop = prop,
+            std_dev = std_dev,
+            sample_size = sample_size,
+            min_samples = min_samples,
+            max_samples = max_samples
+        )
+        # Allow scalar or class-specific constraints.
+        if (length(min_samples) == 1L) {
+            min_samples <- rep(min_samples, length(prop))
+            names(min_samples) <- labels
+        }
+        min_samples <- min_samples[labels]
+        if (length(max_samples) == 1L) {
+            max_samples <- rep(max_samples, length(prop))
+            names(max_samples) <- labels
+        }
+        max_samples <- max_samples[labels]
+
+        # Variance coefficient for each stratum.
+        a <- (prop * std_dev)^2
+
+        # Start with the minimum quota.
+        allocation <- as.numeric(min_samples)
+        names(allocation) <- labels
+
+        remaining <- sample_size - sum(allocation)
+
+        # Allocate each remaining observation where
+        # it produces the greatest variance reduction.
+        for (step in seq_len(remaining)) {
+
+            marginal_gain <- a /
+                (allocation * (allocation + 1))
+
+            # A class at capacity cannot receive more.
+            marginal_gain[allocation >= max_samples] <- -Inf
+
+            chosen <- which.max(marginal_gain)
+
+            .check_that(
+                is.finite(marginal_gain[chosen]),
+                msg = .conf("messages", "sits_sampling_design_no_feasible")
+            )
+
+            allocation[chosen] <- allocation[chosen] + 1
+        }
+
+        return(allocation)
+    }
+
+    # Unconstrained Neyman allocation.
+    alloc_neyman <- .neyman_constrained(
+        prop = prop,
+        std_dev = std_dev,
+        sample_size = sample_size
+    )
+
+    # Constrained Neyman allocation.
+    if (is.null(min_samples)) {
+        min_samples <- 1L
+    }
+
+    if (is.null(max_samples)) {
+        max_samples <- Inf
+    }
+
+    alloc_neyman_constrained <- .neyman_constrained(
+        prop = prop,
+        std_dev = std_dev,
+        sample_size = sample_size,
+        min_samples = min_samples,
+        max_samples = max_samples
+    )
+
     # put it all together
     design <- cbind(
-        prop, expected_ua, std_dev,
-        equal, alloc_options, alloc_prop
+        prop,
+        expected_ua,
+        std_dev,
+        equal,
+        alloc_options,
+        alloc_prop,
+        alloc_neyman,
+        alloc_neyman_constrained
     )
     return(design)
 }
